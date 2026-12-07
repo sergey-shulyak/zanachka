@@ -1,0 +1,151 @@
+import DesignSystem
+import Domain
+import Store
+import SwiftUI
+
+/// A payment that opens its receipt; swipe, context menu and VoiceOver offer the same actions.
+/// The list it sits in presents them with `paymentActions`.
+public struct PaymentRow: View {
+    let row: MonthOverview.Row
+    let model: MonthModel
+    @Binding var action: RowAction?
+    var showsDay = false
+
+    public init(row: MonthOverview.Row, model: MonthModel, action: Binding<RowAction?>, showsDay: Bool = false) {
+        self.row = row
+        self.model = model
+        _action = action
+        self.showsDay = showsDay
+    }
+
+    public var body: some View {
+        Button { action = .receipt(row) } label: { DayRow(row: row, showsDay: showsDay) }
+            .buttonStyle(.plain)
+            .accessibilityHint(Text("receipt.hint", bundle: #bundle))
+            // A full swipe would take a withdrawal or repayment off at once and change balances.
+            .swipeActions(allowsFullSwipe: row.debtID == nil && row.holdingID == nil) { RowActions(row: row, model: model, swipe: true) { action = $0 } }
+            .contextMenu { RowActions(row: row, model: model) { action = $0 } }
+            .accessibilityActions { RowActions(row: row, model: model) { action = $0 } }
+    }
+}
+
+extension View {
+    /// Presents what a payment row asked for: its sheet, or the confirmation before a typed entry is deleted.
+    public func paymentActions(_ action: Binding<RowAction?>, model: MonthModel) -> some View {
+        modifier(PaymentActions(action: action, model: model))
+    }
+}
+
+struct PaymentActions: ViewModifier {
+    @Binding var action: RowAction?
+    let model: MonthModel
+    @State private var picked = 0
+
+    func body(content: Content) -> some View {
+        content
+            .sheet(item: sheet) { shown in
+                RowActionSheet(action: shown, model: model, next: { action = $0 }, picked: { picked += 1 })
+            }
+            .confirmationDialog(
+                Text("month.delete.confirm", bundle: #bundle), isPresented: confirming, titleVisibility: .visible, presenting: deleting
+            ) { row in
+                Button(role: .destructive) { Task { await model.deleteManualEntry(row.id) } } label: {
+                    Text("month.delete", bundle: #bundle)
+                }
+            }
+            .sensoryFeedback(.selection, trigger: picked)
+    }
+
+    var deleting: MonthOverview.Row? {
+        if case .delete(let row) = action { row } else { nil }
+    }
+
+    var sheet: Binding<RowAction?> {
+        Binding(get: { deleting == nil ? action : nil }, set: { action = $0 })
+    }
+
+    var confirming: Binding<Bool> {
+        Binding(get: { deleting != nil }, set: { if !$0, deleting != nil { action = nil } })
+    }
+}
+
+/// The sheet a row action opens.
+struct RowActionSheet: View {
+    let action: RowAction
+    let model: MonthModel
+    let next: (RowAction?) -> Void
+    let picked: () -> Void
+    /// Set when pushed inside the receipt, which it then closes.
+    var done: (() -> Void)?
+
+    var body: some View {
+        switch action {
+        case .receipt(let row):
+            ReceiptView(row: row, model: model, picked: picked, act: { next($0) })
+        case .recategorize(let row):
+            CategoryPicker(
+                selected: row.categoryKey, create: { await model.addCategory($0) },
+                choose: { key in
+                    picked()
+                    Task { await model.setCategory(key, for: row.id) }
+                }, done: done)
+        case .withdraw(let row):
+            WithdrawalPicker(model: model, row: row, done: done)
+        case .repay(let row):
+            RepaymentPicker(model: model, row: row, done: done)
+        case .edit(let row):
+            ManualEntrySheet(model: model, editing: row, done: done)
+        case .delete:
+            // Asked by a confirmation, never in a sheet.
+            EmptyView()
+        }
+    }
+}
+
+struct PaymentsRoute: Hashable {}
+
+/// Every payment of the shown month by day, newest first; Overview shows only the latest.
+struct PaymentsView: View {
+    let model: MonthModel
+    @State private var action: RowAction?
+
+    var body: some View {
+        WalletList {
+            if let days = model.overview?.days, !days.isEmpty {
+                DaySections(days: days, model: model, action: $action)
+            } else {
+                Section { EngravedNote { Text(model.hasBank == false ? "month.empty.manual" : "month.empty", bundle: #bundle) } }
+            }
+        }
+        #if os(iOS)
+            .listStyle(.insetGrouped)
+        #endif
+        .navigationTitle(Text("month.payments.all", bundle: #bundle))
+        .navigationSubtitle(Text(model.month.date, format: .dateTime.month(.wide).year()))
+        .paymentActions($action, model: model)
+    }
+}
+
+/// Payments grouped under their day.
+struct DaySections: View {
+    let days: [MonthOverview.Day]
+    let model: MonthModel
+    @Binding var action: RowAction?
+
+    var body: some View {
+        ForEach(days) { day in
+            WalletSection {
+                ForEach(day.rows) { PaymentRow(row: $0, model: model, action: $action) }
+            } header: {
+                Text(day.date, format: .dateTime.weekday(.wide).day().month(.wide))
+            }
+        }
+    }
+}
+
+#Preview("All payments") {
+    let model = MonthModel(store: try! .sample())
+    NavigationStack {
+        PaymentsView(model: model).task { await model.reload() }
+    }
+}

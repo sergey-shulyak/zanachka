@@ -1,0 +1,733 @@
+import Charts
+import DesignSystem
+import Domain
+import Store
+import SwiftUI
+
+public struct MonthView: View {
+    @Bindable var model: MonthModel
+    @State private var action: RowAction?
+    /// The lobe tapped on the rosette; the centre follows it.
+    @State private var lobe: String?
+    /// The month whose rosette last drew in; a switch plays it again, scrolling back to the header does not.
+    @State private var drawnMonth: MonthKey?
+    /// The header page under the finger; the month follows it once the page settles.
+    @State private var page: MonthKey?
+    /// The list's full width, kept here so the header's pages keep their size when its row is rebuilt.
+    @State private var listWidth: CGFloat = 0
+    @Namespace private var categories
+    /// The list's side margin, read from the full-width header row; the review stack aligns to it.
+    @State private var sectionMargin = ListMarginReader.margin
+    /// False on another tab or under a pushed page, so the rosette's sync loop stops there.
+    @State private var onScreen = false
+    @Environment(\.scenePhase) private var scenePhase
+    /// False on the onboarding sample, where nothing is added.
+    let adds: Bool
+
+    public init(model: MonthModel, adds: Bool = true) {
+        self.model = model
+        self.adds = adds
+    }
+
+    public var body: some View {
+        WalletList {
+            if let o = model.overview {
+                WalletSection {
+                    MonthHeader(
+                        months: model.pageMonths, shown: model.month, pages: model.pages, page: $page, selection: $lobe,
+                        width: listWidth, bleed: sectionMargin, drawnMonth: drawnMonth, sync: rosetteSync,
+                        syncPercent: model.syncProgress?.percent, onDraw: { drawnMonth = $0 },
+                        go: { month in Task { await model.show(month) } },
+                        loadOlder: model.canLoadOlder ? { Task { _ = await model.loadOlderMonths() } } : nil
+                    ) { sectionMargin = $0 }
+                } footer: {
+                    if o.hasUncounted {
+                        // Without a bank Month has no pull; Savings' pull loads the rates.
+                        Text(model.hasBank == false ? "month.uncounted.manual" : "month.uncounted", bundle: #bundle)
+                            .padding(.horizontal, sectionMargin)
+                    }
+                }
+                // Full width so the neighbouring months peek in from the screen edges.
+                .fullWidthSection()
+                if let status {
+                    Section { status }
+                }
+                ForEach(model.vanished) { payment in
+                    Section {
+                        VanishedCard(payment: payment) {
+                            Task { await model.removeVanished(payment.id) }
+                        } keep: {
+                            Task { await model.keepVanished(payment.id) }
+                        }
+                    }
+                }
+                if !model.conflicts.isEmpty {
+                    WalletSection {
+                        ForEach(model.conflicts) { conflict in
+                            ConflictRow(conflict: conflict) { option in
+                                Task { await model.resolve(conflict, with: option) }
+                            }
+                        }
+                    } header: {
+                        Text("conflict.title", bundle: #bundle)
+                    }
+                }
+                if !o.recap.isEmpty {
+                    Section {
+                        RecapView(
+                            items: o.recap, notes: model.recapNotes, canAsk: model.hasIntelligence, asking: model.summarizing,
+                            ask: model.summarize)
+                            .listRowBackground(Color.clear)
+                            .listRowInsets(EdgeInsets())
+                    }
+                }
+                // Stays while an action can be undone, so finishing shows its check.
+                if !o.review.isEmpty || !model.reviewed.isEmpty {
+                    WalletSection {
+                        ReviewCardStack(
+                            items: o.review, suggestions: model.suggestions, last: model.reviewed.last,
+                            choose: { key, id in await model.sort(key, for: id) },
+                            later: { await model.later($0) },
+                            undo: { Task { await model.undoReview() } },
+                            withdraw: { action = .withdraw($0) },
+                            always: { await model.alwaysPut($0, in: $1) },
+                            create: { await model.addCategory($0) })
+                        .padding(.horizontal, sectionMargin)
+                        .listRowSeparator(.hidden)
+                    } header: {
+                        if !o.review.isEmpty {
+                            Text("month.review.count \(o.review.count)", bundle: #bundle).padding(.leading, sectionMargin)
+                        }
+                    }
+                    // Full width so card shadows and the fly-off aren't cut at the row edge.
+                    .fullWidthSection()
+                }
+                if !o.categories.isEmpty {
+                    WalletSection {
+                        TopCategories(categories: o.categories, namespace: categories)
+                    } header: {
+                        Text("month.categories", bundle: #bundle)
+                    }
+                    WalletSection { HistoryChart(history: o.history) } header: { Text("month.history", bundle: #bundle) }
+                }
+                if o.days.isEmpty {
+                    Section { EngravedNote { Text(model.hasBank == false ? "month.empty.manual" : "month.empty", bundle: #bundle) } }
+                } else {
+                    // The latest few; the full day list is one push away.
+                    WalletSection {
+                        ForEach(o.latest) { PaymentRow(row: $0, model: model, action: $action, showsDay: true) }
+                        // The count sits before the chevron, as in Settings.
+                        NavigationLink(value: PaymentsRoute()) {
+                            LabeledContent {
+                                Text(o.paymentCount, format: .number)
+                            } label: {
+                                Text("month.payments.all", bundle: #bundle)
+                            }
+                        }
+                    } header: {
+                        Text("month.payments.latest", bundle: #bundle)
+                    }
+                }
+            } else {
+                Section { ProgressView().frame(maxWidth: .infinity) }
+            }
+        }
+        #if os(iOS)
+            .listStyle(.insetGrouped)
+        #endif
+        .coordinateSpace(.named(ListMarginReader.space))
+        .navigationTitle(Text(model.month.date, format: .dateTime.month(.wide).year()))
+        #if os(iOS)
+            // Inline, so the title menu's chevron shows: swiping the rosette is not the only way to change month.
+            .navigationBarTitleDisplayMode(.inline)
+        #endif
+        .toolbarTitleMenu {
+            ForEach(model.months, id: \.self) { month in
+                Button { Task { await model.show(month) } } label: {
+                    Text(month.date, format: .dateTime.month(.wide).year())
+                }
+                .accessibilityAddTraits(month == model.month ? .isSelected : [])
+            }
+        }
+        .toolbar {
+            if adds {
+                ToolbarItem(placement: .primaryAction) {
+                    Button { model.entering = true } label: {
+                        Label { Text("month.add", bundle: #bundle) } icon: { Image(systemName: "plus") }
+                    }
+                }
+                .visibilityPriority(.high)
+            }
+        }
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { listWidth = $0 }
+        .onAppear { onScreen = true }
+        .onDisappear { onScreen = false }
+        .bankPull(model)
+        .task { await model.reload() }
+        .task { await model.followChanges() }
+        .navigationDestination(for: CategoriesRoute.self) { _ in
+            CategoriesView(model: model, namespace: categories)
+        }
+        .navigationDestination(for: CustomCategoriesRoute.self) { _ in
+            CustomCategoriesView(model: model)
+        }
+        .navigationDestination(for: RulesRoute.self) { _ in
+            RulesView(model: model)
+        }
+        .navigationDestination(for: PaymentsRoute.self) { _ in
+            PaymentsView(model: model)
+        }
+        .navigationDestination(for: CategoryRoute.self) { route in
+            CategoryView(key: route.key, model: model)
+            #if os(iOS)
+                .navigationTransition(.zoom(sourceID: route.key, in: categories))
+            #endif
+        }
+        .paymentActions($action, model: model)
+        .sheet(isPresented: $model.entering) { ManualEntrySheet(model: model) }
+        .onChange(of: model.month, initial: true) {
+            lobe = nil
+            page = model.month
+        }
+        .sensoryFeedback(.selection, trigger: model.month)
+        .onChange(of: model.syncProgress == nil) { _, idle in if !idle { lobe = nil } }
+    }
+
+    /// Locking removes Month from the tree, so `onScreen` covers it too.
+    var rosetteSync: RosetteSync {
+        guard model.syncProgress != nil else { return .none }
+        return onScreen && scenePhase == .active ? .turning : .held
+    }
+
+    /// One line on the sync: progress, else a failure, else a nudge to pull, else when it last ran.
+    var status: AnyView? {
+        if let p = model.syncProgress {
+            return AnyView(SyncStatusRow(stage: p.stage, done: p.done, total: p.total))
+        }
+        if model.saveFailed {
+            return AnyView(Label { Text("save.failed", bundle: #bundle) } icon: { Image(systemName: "exclamationmark.triangle") }
+                .foregroundStyle(Color.amber))
+        }
+        if model.syncFailed {
+            return AnyView(Label { Text("month.sync.failed", bundle: #bundle) } icon: { Image(systemName: "exclamationmark.triangle") }
+                .foregroundStyle(Color.amber))
+        }
+        guard model.hasBank != false, let synced = model.lastSynced else { return nil }
+        if model.isStale {
+            return AnyView(Label {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("month.stale \(synced.formatted(.relative(presentation: .named)))", bundle: #bundle)
+                    Text("month.stale.action", bundle: #bundle)
+                        .font(.footnote)
+                        .foregroundStyle(Color.textSecondary)
+                }
+            } icon: {
+                Image(systemName: "arrow.down.circle")
+            }
+            .foregroundStyle(Color.amber))
+        }
+        return AnyView(Label {
+            Text("month.updated \(synced.formatted(.relative(presentation: .named, unitsStyle: .abbreviated)))", bundle: #bundle)
+        } icon: {
+            Image(systemName: "checkmark.circle")
+        }
+        .foregroundStyle(Color.textSecondary))
+    }
+}
+
+/// Empty states drawn like a banknote's engraved frame; the text stays the content.
+struct EngravedNote<Content: View>: View {
+    @ViewBuilder let content: Content
+
+    var body: some View {
+        content
+            .font(.body.italic())
+            .foregroundStyle(Color.ink.opacity(0.85))
+            .multilineTextAlignment(.center)
+            .padding(.vertical, 20)
+            .padding(.horizontal, 16)
+            .frame(maxWidth: .infinity)
+            .overlay {
+                RoundedRectangle(cornerRadius: 10).strokeBorder(Color.accent.opacity(0.45), lineWidth: 0.6)
+                RoundedRectangle(cornerRadius: 7).strokeBorder(Color.accent.opacity(0.3), lineWidth: 0.6).padding(3)
+            }
+            .listRowBackground(Color.clear)
+            .listRowInsets(EdgeInsets())
+    }
+}
+
+extension MonthOverview {
+    /// Overview's latest payments, newest first.
+    var latest: [Row] { Array(days.lazy.flatMap(\.rows).prefix(5)) }
+    var paymentCount: Int { days.reduce(0) { $0 + $1.rows.count } }
+}
+
+extension MonthKey {
+    var date: Date { DateComponents(calendar: .current, year: year, month: month, day: 1).date! }
+}
+
+/// The rosette as a horizontal pager, one month per page, oldest first; the months beside peek in at the edges, faint.
+/// The centre stays put while the pages slide under its glass, and shows the shown month.
+struct MonthHeader: View {
+    let months: [MonthKey]
+    let shown: MonthKey
+    let pages: [MonthKey: MonthPage]
+    @Binding var page: MonthKey?
+    @Binding var selection: String?
+    /// The list's full width.
+    var width: CGFloat
+    /// How far the row's content sits from the list edge; the pager reaches past it to the screen edges.
+    var bleed: CGFloat = 0
+    var drawnMonth: MonthKey?
+    var sync: RosetteSync = .none
+    /// Set while a sync runs; the centre shows it instead of the total.
+    var syncPercent: Int?
+    var onDraw: (MonthKey) -> Void = { _ in }
+    /// A page settled, or VoiceOver asked for another month.
+    var go: (MonthKey) -> Void = { _ in }
+    var loadOlder: (() -> Void)?
+    var margin: (CGFloat) -> Void = { _ in }
+    @Environment(\.locale) private var locale
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    /// The narrowest strip a neighbour peeks through, and how far its partial rosette reaches past it.
+    nonisolated static let peek: CGFloat = 36
+    nonisolated static let reveal: CGFloat = 10
+
+    var side: CGFloat { max(0, min(400, width - 2 * Self.peek)) }
+    var inset: CGFloat { max(0, (width - side) / 2) }
+    var rosette: RosetteGeometry { pages[shown]?.rosette ?? Self.blank }
+    var lobe: RosetteGeometry.Lobe? { rosette.lobes.first { $0.key == selection } }
+    static let blank = RosetteGeometry(categories: [])
+
+    var body: some View {
+        // At accessibility sizes the total would cover the rosette, so it moves under it.
+        let stack = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: 12)) : AnyLayout(ZStackLayout())
+        VStack(spacing: 12) {
+            stack {
+                pager
+                centre
+            }
+            if !rosette.lobes.isEmpty { RosetteLegend(rosette) }
+        }
+        .frame(maxWidth: .infinity)
+        .background(ListMarginReader(read: margin))
+        .listRowBackground(Color.clear)
+    }
+
+    private var pager: some View {
+        ScrollView(.horizontal) {
+            LazyHStack(spacing: 0) {
+                ForEach(months, id: \.self) { month in pageView(month) }
+            }
+            .scrollTargetLayout()
+        }
+        .scrollIndicators(.hidden)
+        .scrollTargetBehavior(.viewAligned(limitBehavior: .alwaysByOne))
+        .scrollPosition(id: $page, anchor: .center)
+        .contentMargins(.horizontal, inset, for: .scrollContent)
+        // Month's content switches once the page comes to rest, not while it slides.
+        .onScrollPhaseChange { _, phase in
+            if phase == .idle, let page, page != shown { go(page) }
+        }
+        .frame(height: side)
+        .overlay(alignment: .leading) {
+            if let loadOlder, shown == months.first {
+                LoadOlderPeek(width: inset + Self.reveal, action: loadOlder)
+                    .disabled(syncPercent != nil)
+                    .transition(.opacity)
+            }
+        }
+        .animation(Motion.quick.unless(reduceMotion), value: shown)
+        .padding(.horizontal, -bleed)
+    }
+
+    /// The shown month is live; the others are faint, cached drawings that grow in as they slide to the middle.
+    private func pageView(_ month: MonthKey) -> some View {
+        let geometry = pages[month]?.rosette ?? Self.blank
+        let isShown = month == shown
+        let (width, side) = (width, side)
+        return ZStack {
+            if isShown {
+                RosetteView(geometry, selection: $selection, drawsIn: drawnMonth != month, sync: sync, onDraw: { onDraw(month) })
+                    .opacity(geometry.lobes.isEmpty ? 0.35 : 1)
+                    // While syncing the centre speaks for the rosette: "Syncing, 40%".
+                    .accessibilityHidden(geometry.lobes.isEmpty || syncPercent != nil)
+                    .transition(.opacity)
+            } else {
+                RosetteView(geometry, drawsIn: false)
+                    .opacity(0.3)
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
+                    .transition(.opacity)
+            }
+        }
+        .animation(Motion.quick, value: isShown)
+        .frame(width: side, height: side)
+        // A neighbour shrinks to 60% and leans in, so part of it shows in the strip at the edge.
+        .visualEffect { content, proxy in
+            let v = Self.position(proxy.frame(in: .scrollView(axis: .horizontal)), width: width)
+            return content
+                .scaleEffect(1 - 0.4 * abs(v))
+                .offset(x: -v * (Self.reveal + 0.2 * side))
+        }
+        .overlay { names(month) }
+    }
+
+    /// The month's name in the strip it peeks through: at its trailing side when it is the previous month, leading when next.
+    private func names(_ month: MonthKey) -> some View {
+        let width = width
+        let name = Text(month.date, format: .dateTime.month(.wide))
+            .font(.caption2.weight(.medium))
+            .foregroundStyle(Color.ink.opacity(0.85))
+            .lineLimit(1)
+            .minimumScaleFactor(0.5)
+            .dynamicTypeSize(...DynamicTypeSize.xxLarge)
+            .frame(width: max(0, inset + Self.reveal - 4))
+        return ZStack {
+            name.frame(maxWidth: .infinity, alignment: .trailing)
+                .visualEffect { content, proxy in
+                    let v = Self.position(proxy.frame(in: .scrollView(axis: .horizontal)), width: width)
+                    return content.opacity(min(1, max(0, -2 * v - 1))).offset(x: -v * Self.reveal)
+                }
+            name.frame(maxWidth: .infinity, alignment: .leading)
+                .visualEffect { content, proxy in
+                    let v = Self.position(proxy.frame(in: .scrollView(axis: .horizontal)), width: width)
+                    return content.opacity(min(1, max(0, 2 * v - 1))).offset(x: -v * Self.reveal)
+                }
+        }
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+
+    /// A page's place in the pager: 0 in the middle, -1 one page to the left, 1 one to the right.
+    nonisolated static func position(_ frame: CGRect, width: CGFloat) -> CGFloat {
+        guard frame.width > 0 else { return 0 }
+        return min(1, max(-1, (frame.midX - width / 2) / frame.width))
+    }
+
+    private func step(_ delta: Int) {
+        guard let i = months.firstIndex(of: shown), months.indices.contains(i + delta) else { return }
+        go(months[i + delta])
+    }
+
+    /// The month's total, or the tapped lobe's category; tapping it goes back to the total.
+    private var centre: some View {
+        let spent = pages[shown]?.spentMinor ?? 0
+        return VStack(spacing: 4) {
+            if syncPercent != nil {
+                Text("month.syncing.rosette", bundle: #bundle)
+                    .font(.subheadline)
+                    .foregroundStyle(Color.ink.opacity(0.85))
+            } else if let lobe {
+                Label { Text(CategoryStyle.name(lobe.key)) } icon: { Image(systemName: CategoryStyle.symbol(lobe.key)) }
+                    .font(.subheadline.weight(.medium))
+                    .foregroundStyle(CategoryStyle.ink(lobe.key))
+            } else {
+                Text("month.spent", bundle: #bundle)
+                    .font(.subheadline)
+                    .foregroundStyle(Color.ink.opacity(0.85))
+            }
+            let amount = lobe?.spentMinor ?? spent
+            Text(syncPercent.map { (Double($0) / 100).formatted(.percent.locale(locale)) } ?? Money.uah(amount).formatted(locale: locale))
+                .font(.amount())
+                .contentTransition(.numericText(value: syncPercent.map(Double.init) ?? Double(amount)))
+                .monospacedDigit()
+                .fontDesign(.rounded)
+                .minimumScaleFactor(0.5)
+                .lineLimit(1)
+                .foregroundStyle(Color.ink)
+            Group {
+                if syncPercent != nil {
+                    EmptyView()
+                } else if let lobe {
+                    Text(lobe.shareText(locale: locale))
+                    Text(lobe.deltaText(locale: locale))
+                } else if let income = rosette.incomeText(locale: locale) {
+                    Text(income).foregroundStyle((rosette.incomeShare ?? 0) > 1 ? Color.amber : Color.ink.opacity(0.85))
+                }
+            }
+            .font(.footnote)
+            // A plain colour: hierarchical styles turn vibrant on glass and fall below AA.
+            .foregroundStyle(Color.ink.opacity(0.85))
+        }
+        .padding(.horizontal, 20)
+        .padding(.vertical, 6)
+        // Glass so the rosette refracts through the total; an agreed exception to glass on navigation only.
+        .glassEffect(.regular, in: .rect(cornerRadius: 18))
+        .contentShape(.rect(cornerRadius: 18))
+        .onTapGesture { selection = nil }
+        // With no lobe picked, taps and swipes reach the pages under the label.
+        .allowsHitTesting(selection != nil)
+        .animation(Motion.quick.unless(reduceMotion), value: selection)
+        .animation(Motion.value.unless(reduceMotion), value: spent)
+        .animation(Motion.value.unless(reduceMotion), value: syncPercent)
+        .accessibilityElement(children: .combine)
+        // Stays in place across months, so VoiceOver keeps its focus while adjusting.
+        .accessibilityValue(Text(shown.date, format: .dateTime.month(.wide).year()))
+        .accessibilityAdjustableAction { direction in
+            switch direction {
+            case .increment: step(1)
+            case .decrement: step(-1)
+            @unknown default: break
+            }
+        }
+        .accessibilityActions {
+            if shown != months.first {
+                Button { step(-1) } label: { Text("month.previous", bundle: #bundle) }
+            }
+            if shown != months.last {
+                Button { step(1) } label: { Text("month.next", bundle: #bundle) }
+            }
+        }
+    }
+}
+
+/// The strip left of the oldest loaded month: one more month from the bank, as in Settings.
+struct LoadOlderPeek: View {
+    let width: CGFloat
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            VStack(spacing: 4) {
+                Image(systemName: "clock.arrow.circlepath")
+                Text("month.loadOlder", bundle: #bundle)
+                    .font(.caption2.weight(.medium))
+                    .multilineTextAlignment(.center)
+                    .minimumScaleFactor(0.6)
+                    .dynamicTypeSize(...DynamicTypeSize.xxLarge)
+            }
+            .foregroundStyle(Color.accent)
+            .frame(width: max(44, width))
+            .frame(maxHeight: 160)
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .accessibilityHint(Text("month.loadOlder.hint", bundle: #bundle))
+    }
+}
+
+/// A clear row background that reports how far the list's rows sit from its edge.
+struct ListMarginReader: View {
+    let read: (CGFloat) -> Void
+    nonisolated static let margin: CGFloat = 16
+    nonisolated static let space = "list"
+
+    var body: some View {
+        Color.clear.onGeometryChange(for: CGFloat.self) { $0.frame(in: .named(Self.space)).minX } action: { read($0) }
+    }
+}
+
+struct CategoryRoute: Hashable {
+    let key: String
+}
+
+extension View {
+    /// A section that spans the list's full width; its content applies the list margin itself.
+    func fullWidthSection() -> some View {
+        #if os(iOS)
+            listSectionSeparator(.hidden).listSectionMargins(.horizontal, 0)
+        #else
+            listSectionSeparator(.hidden)
+        #endif
+    }
+}
+
+struct HistoryChart: View {
+    let history: [MonthOverview.MonthTotal]
+    @Environment(\.locale) private var locale
+
+    var body: some View {
+        Chart(history) { m in
+            let current = m.month == history.last?.month
+            BarMark(
+                x: .value(Text("month.title", bundle: #bundle), m.month.date, unit: .month),
+                y: .value(Text("month.spent", bundle: #bundle), Double(m.spentMinor) / 100))
+            .foregroundStyle(current ? Color.accent.opacity(0.4) : Color.accent.opacity(0.75))
+            .annotation(position: .top, spacing: 2) {
+                if current { Text("month.soFar", bundle: #bundle).font(.caption2).foregroundStyle(Color.textSecondary) }
+            }
+        }
+        .chartXAxis { AxisMarks(values: .stride(by: .month)) { AxisValueLabel(format: .dateTime.month(.abbreviated)) } }
+        .chartYAxis {
+            AxisMarks { value in
+                AxisGridLine()
+                AxisValueLabel {
+                    if let v = value.as(Double.self) {
+                        Text(v, format: .currency(code: "UAH").notation(.compactName).precision(.fractionLength(0)).locale(locale))
+                    }
+                }
+            }
+        }
+        .accessibilityChartDescriptor(HistoryDescriptor(key: nil, history: history, locale: locale))
+        .frame(height: 140)
+    }
+}
+
+public struct DayRow: View {
+    let row: MonthOverview.Row
+    /// Adds the day before the category, where rows of several days share a section.
+    var showsDay = false
+    @Environment(\.locale) private var locale
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    public init(row: MonthOverview.Row, showsDay: Bool = false) {
+        self.row = row
+        self.showsDay = showsDay
+    }
+
+    public var body: some View {
+        // At accessibility sizes the amount and the day move under the name, so no word breaks mid-letter.
+        let tall = typeSize.isAccessibilitySize
+        HStack(alignment: tall ? .top : .center, spacing: 12) {
+            Image(systemName: symbol)
+                .foregroundStyle(ink)
+                .frame(minWidth: 28)
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(row.description).foregroundStyle(Color.ink)
+                let details = tall ? AnyLayout(VStackLayout(alignment: .leading, spacing: 2)) : AnyLayout(HStackLayout(spacing: 4))
+                details {
+                    if showsDay {
+                        Text(row.occurredAt, format: .dateTime.day().month(.abbreviated))
+                        if !tall { Text(verbatim: "·").accessibilityHidden(true) }
+                    }
+                    subtitle
+                }
+                .font(.footnote)
+                .foregroundStyle(Color.textSecondary)
+                if tall { amountText }
+            }
+            if !tall {
+                Spacer(minLength: 8)
+                amountText
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .combine)
+    }
+
+    var amountText: some View {
+        Text(amount)
+            .monospacedDigit()
+            .fontDesign(.rounded)
+            .foregroundStyle(row.amountMinor > 0 ? Color.accent : Color.ink)
+    }
+
+    var amount: String { Self.amountText(row, locale: locale) }
+
+    /// Callers outside the view tree pass their own locale; a `DayRow` built there has only the default one.
+    static func amountText(_ row: MonthOverview.Row, locale: Locale) -> String {
+        let text = Money(minor: abs(row.amountMinor), currency: row.currency).formatted(locale: locale)
+        return row.amountMinor > 0 ? "+\(text)" : text
+    }
+
+    var ink: Color {
+        row.kind == .expense ? row.categoryKey.map(CategoryStyle.ink) ?? .accent : .accent
+    }
+
+    var symbol: String {
+        switch row.kind {
+        case .transfer: "arrow.left.arrow.right"
+        case .exchange: "dollarsign.arrow.circlepath"
+        default: row.categoryKey.map(CategoryStyle.symbol) ?? "questionmark.circle"
+        }
+    }
+
+    @ViewBuilder var subtitle: some View {
+        switch row.kind {
+        case .transfer where row.debtID != nil: Text("row.repayment", bundle: #bundle)
+        case .transfer where row.holdingID != nil: Text("row.withdrawal", bundle: #bundle)
+        case .transfer: Text("row.transfer", bundle: #bundle)
+        case .exchange: Text("row.exchange", bundle: #bundle)
+        default:
+            if let key = row.categoryKey {
+                HStack(spacing: 4) {
+                    Text(CategoryStyle.name(key))
+                    if row.isManual {
+                        Image(systemName: "hand.raised")
+                            .accessibilityLabel(Text("row.manual", bundle: #bundle))
+                    }
+                }
+            } else if row.kind == .income {
+                Text("row.income", bundle: #bundle)
+            } else {
+                Text("row.unsorted", bundle: #bundle)
+            }
+        }
+    }
+}
+
+#Preview("Month") {
+    NavigationStack {
+        MonthView(model: MonthModel(store: try! .sample()))
+    }
+}
+
+#Preview("Month, uk, largest text") {
+    NavigationStack {
+        MonthView(model: MonthModel(store: try! .sample()))
+    }
+    .environment(\.locale, Locale(identifier: "uk"))
+    .dynamicTypeSize(.accessibility5)
+}
+
+#Preview("Latest payments, uk, largest text") {
+    let overview = try? Store.sample().monthOverview(MonthKey(Date(), calendar: .current))
+    List {
+        WalletSection {
+            ForEach(overview?.latest ?? []) { DayRow(row: $0, showsDay: true) }
+            Text("month.payments.all", bundle: #bundle).badge(overview?.paymentCount ?? 0)
+        } header: {
+            Text("month.payments.latest", bundle: #bundle)
+        }
+    }
+    .environment(\.locale, Locale(identifier: "uk"))
+    .dynamicTypeSize(.accessibility5)
+}
+
+#Preview("Header, syncing") {
+    @Previewable @State var lobe: String?
+    let page = MonthPage(
+        rosette: RosetteGeometry(
+            categories: [("groceries", 1_200_00, 0), ("rent", 800_00, 0), ("eatingOut", 400_00, 0), ("subscriptions", 300_00, 0), ("other", 90_00, 0)],
+            spentMinor: 2_790_00, incomeMinor: 4_500_00),
+        spentMinor: 2_790_00)
+    let month = MonthKey(year: 2026, month: 12)
+    List {
+        MonthHeader(
+            months: [month.shifted(-1), month], shown: month, pages: [month: page], page: .constant(month), selection: $lobe,
+            width: 402, bleed: 20, sync: .turning, syncPercent: 40)
+    }
+}
+
+/// One line on what the sync does now; history adds why it takes a while.
+struct SyncStatusRow: View {
+    let stage: SyncStage
+    let done: Int
+    let total: Int
+
+    var body: some View {
+        Label {
+            VStack(alignment: .leading, spacing: 2) {
+                let step = min(done + 1, total)
+                switch stage {
+                case .starting:
+                    Text("month.syncing.start", bundle: #bundle)
+                case .recent:
+                    Text("month.syncing \(step) \(total)", bundle: #bundle)
+                case .history(let month):
+                    let name = month.interval(in: .current).start.formatted(.dateTime.month(.wide))
+                    Text("month.syncing.history \(name) \(step) \(total)", bundle: #bundle)
+                    Text("month.syncing.history.note", bundle: #bundle)
+                        .font(.footnote)
+                }
+            }
+        } icon: {
+            ProgressView()
+        }
+        .foregroundStyle(Color.textSecondary)
+    }
+}
