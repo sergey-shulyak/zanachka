@@ -24,7 +24,10 @@ public struct OnboardingView: View {
     /// The app's Month model and store; the ready step starts the first sync on them. nil in fixtures and previews.
     let firstSync: MonthModel?
     let store: Store?
-    @State private var path: [Step] = []
+    /// Untyped, so the sample month's own links (categories, payments) push too; a typed path ignores them.
+    @State private var path = NavigationPath()
+    /// The depth the bank step was pushed at, while it is on the stack; the step captions count the bank steps then.
+    @State private var connectDepth: Int?
     @State private var flow = OnboardingFlow()
     @State private var sample = MonthModel(store: try! .sample())
 
@@ -50,28 +53,36 @@ public struct OnboardingView: View {
                         TokenEntryView { info in
                             flow.accounts = info.accounts
                             flow.selection = Set(info.accounts.map(\.id))
-                            path.append(.accounts)
+                            path.append(Step.accounts)
                         }
                         .stepCaption(caption(.connect))
                     case .accounts:
-                        ChooseAccountsView(flow: flow) { path.append(.ready) }
+                        ChooseAccountsView(flow: flow) { path.append(Step.ready) }
                             .stepCaption(caption(.accounts))
                     case .ready:
-                        ReadyStep(sync: firstSync, store: store) { path.append(.icloud) }
+                        ReadyStep(sync: firstSync, store: store) { path.append(Step.icloud) }
                             .stepCaption(caption(.ready))
                     case .icloud:
                         ICloudStep(enable: enableICloud, step: caption(.icloud)) {
-                            if AppleIntelligence.support == .notEligible { onFinish() } else { path.append(.intelligence) }
+                            if AppleIntelligence.support == .notEligible { onFinish() } else { path.append(Step.intelligence) }
                         }
                     case .intelligence: IntelligenceStep(step: caption(.intelligence), onFinish: onFinish)
                     }
                 }
         }
+        .onChange(of: path.count) { _, count in
+            if let depth = connectDepth, count < depth { connectDepth = nil }
+        }
+    }
+
+    private func connect() {
+        path.append(Step.connect)
+        connectDepth = path.count
     }
 
     /// "Step 2 of 4" on the steps after the welcome; the bank steps count only when the user chose to connect.
     private func caption(_ step: Step) -> Text? {
-        let bank: [Step] = path.contains(.connect) ? [.connect, .accounts, .ready] : []
+        let bank: [Step] = connectDepth != nil ? [.connect, .accounts, .ready] : []
         let steps = bank + [.icloud] + (AppleIntelligence.support == .notEligible ? [] : [.intelligence])
         guard steps.count > 1, let index = steps.firstIndex(of: step) else { return nil }
         return Text("onboarding.step \(index + 1) \(steps.count)", bundle: #bundle)
@@ -100,17 +111,17 @@ public struct OnboardingView: View {
         .task { await sample.reload() }
         .safeAreaInset(edge: .bottom) {
             VStack(spacing: 12) {
-                Button { path.append(.connect) } label: {
+                Button { connect() } label: {
                     Text("onboarding.connect", bundle: #bundle).frame(maxWidth: .infinity)
                 }
                 .buttonStyle(.glassProminent)
                 .foregroundStyle(Color.onAccent)
                 .tint(Color.accent)
-                Button { path.append(.sample) } label: {
+                Button { path.append(Step.sample) } label: {
                     Text("onboarding.sample", bundle: #bundle).frame(maxWidth: .infinity)
                 }
                 .buttonStyle(.glass)
-                Button { path.append(.icloud) } label: {
+                Button { path.append(Step.icloud) } label: {
                     Text("onboarding.skip", bundle: #bundle).frame(maxWidth: .infinity)
                 }
                 .buttonStyle(.glass)
@@ -131,13 +142,13 @@ public struct OnboardingView: View {
                         .font(.footnote)
                         .foregroundStyle(Color.ink)
                         .frame(maxWidth: .infinity, alignment: .leading)
-                    Button { path.append(.connect) } label: {
+                    Button { connect() } label: {
                         Text("onboarding.connect", bundle: #bundle).frame(maxWidth: .infinity)
                     }
                     .buttonStyle(.glassProminent)
                     .foregroundStyle(Color.onAccent)
                     .tint(Color.accent)
-                    Button { path.append(.icloud) } label: {
+                    Button { path.append(Step.icloud) } label: {
                         Text("onboarding.trackByHand", bundle: #bundle).frame(maxWidth: .infinity)
                     }
                     .buttonStyle(.glass)
