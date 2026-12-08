@@ -25,20 +25,26 @@ public struct SyncProgress: Sendable, Equatable {
     /// Steps of the whole sync, planned before the first request.
     public var overallDone: Int
     public var overallTotal: Int
+    /// When the running step began; the model keeps it while the step count stays, so the eased percent never steps back.
+    public var stepStart: Date
 
     /// One step is about one paced bank request.
     public static let stepDuration: TimeInterval = 65
 
-    public init(stage: SyncStage, done: Int = 0, total: Int = 0, overallDone: Int = 0, overallTotal: Int = 0) {
+    public init(stage: SyncStage, done: Int = 0, total: Int = 0, overallDone: Int = 0, overallTotal: Int = 0, stepStart: Date = .now) {
         self.stage = stage
         self.done = done
         self.total = total
         self.overallDone = overallDone
         self.overallTotal = overallTotal
+        self.stepStart = stepStart
     }
 
     /// Share of all steps done; 0...99 while running.
     public var percent: Int { percent(stepElapsed: 0) }
+
+    /// The eased percent at a moment; what every progress display shows, redrawn each frame by `SyncPercent`.
+    public func percent(at date: Date) -> Int { percent(stepElapsed: date.timeIntervalSince(stepStart)) }
 
     /// Steps done plus an eased share of the running step: about 80% of it after `stepDuration`, 95% after
     /// two minutes, never all of it, so a slow step crawls instead of stalling. 0...99 while running.
@@ -61,6 +67,23 @@ public struct SyncProgress: Sendable, Equatable {
     func pullToSync() async
 }
 
+/// Redraws `content` every frame with the eased percent while a sync runs; with no sync nothing ticks.
+public struct SyncPercent<Content: View>: View {
+    let progress: SyncProgress?
+    let content: (Int?) -> Content
+
+    public init(_ progress: SyncProgress?, @ViewBuilder content: @escaping (Int?) -> Content) {
+        self.progress = progress
+        self.content = content
+    }
+
+    public var body: some View {
+        TimelineView(.animation(minimumInterval: 1.0 / 30, paused: progress == nil)) { context in
+            content(progress?.percent(at: context.date))
+        }
+    }
+}
+
 /// One line with the stage and percent while a sync runs.
 public struct SyncStageRow: View {
     let progress: SyncProgress
@@ -69,13 +92,15 @@ public struct SyncStageRow: View {
     public init(progress: SyncProgress) { self.progress = progress }
 
     public var body: some View {
-        let percent = (Double(progress.percent) / 100).formatted(.percent.locale(locale))
-        Label {
-            Text("sync.row \(progress.stage.title) \(percent)", bundle: .module)
-        } icon: {
-            ProgressView()
+        SyncPercent(progress) { value in
+            let percent = (Double(value ?? progress.percent) / 100).formatted(.percent.locale(locale))
+            Label {
+                Text("sync.row \(progress.stage.title) \(percent)", bundle: .module)
+            } icon: {
+                ProgressView()
+            }
+            .foregroundStyle(Color.textSecondary)
         }
-        .foregroundStyle(Color.textSecondary)
     }
 }
 

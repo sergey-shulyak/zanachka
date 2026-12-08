@@ -312,7 +312,9 @@ public final class MonthModel: SyncSource {
                 Task { @MainActor in
                     // A late update must not bring back the row after the sync ended.
                     guard let model, model.syncProgress != nil else { return }
-                    model.syncProgress = progress
+                    var next = progress
+                    if let old = model.syncProgress, old.overallDone == next.overallDone { next.stepStart = old.stepStart }
+                    model.syncProgress = next
                     // New rows arrive through `followChanges`; reloading here too doubled the work per step.
                     model.reporter?.syncProgressed(progress)
                 }

@@ -10,6 +10,7 @@ struct CategoryView: View {
     let model: MonthModel
     @State private var detail: CategoryDetail?
     @State private var action: RowAction?
+    @State private var editingBudget = false
 
     var body: some View {
         WalletList {
@@ -27,7 +28,7 @@ struct CategoryView: View {
                 BudgetSection(
                     key: key,
                     use: detail.budgetMinor.map { BudgetUse(key: key, spentMinor: detail.history.last?.spentMinor ?? 0, budgetMinor: $0) },
-                    model: model)
+                    editing: $editingBudget)
             } else {
                 Section { ProgressView().frame(maxWidth: .infinity) }
             }
@@ -40,6 +41,7 @@ struct CategoryView: View {
         .task(id: model.overview) {
             if let fresh = await model.categoryDetail(key), fresh != detail { detail = fresh }
         }
+        .sheet(isPresented: $editingBudget) { BudgetSheet(key: key, current: detail?.budgetMinor, model: model) }
         .paymentActions($action, model: model)
     }
 }

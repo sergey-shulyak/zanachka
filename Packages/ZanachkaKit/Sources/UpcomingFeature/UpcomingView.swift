@@ -40,7 +40,7 @@ public final class UpcomingModel {
         }
         if let debts, self.debts != debts { self.debts = debts }
         if let o = overview {
-            let merged = TimelineEntry.merge(o.items, debts: self.debts, month: o.month, calendar: calendar)
+            let merged = TimelineEntry.merge(o.items)
             if timeline != merged { timeline = merged }
             let month = o.month.shifted(1)
             let days = calendar.range(of: .day, in: .month, for: month.interval(in: calendar).start)?.count ?? 31
@@ -51,7 +51,7 @@ public final class UpcomingModel {
                 p.day = min(p.day, days)
                 return p
             }
-            let ahead = TimelineEntry.merge(expected, debts: self.debts, month: month, calendar: calendar)
+            let ahead = TimelineEntry.merge(expected)
             if next != ahead { next = ahead }
         }
         // Debts may arrive from iCloud, so the reminders follow every reload.
@@ -149,6 +149,8 @@ public struct UpcomingView: View {
     @Environment(\.calendar) private var calendar
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var adding = false
+    /// Next month starts folded; the current one is what needs attention.
+    @State private var showsNext = false
 
     public init(model: UpcomingModel, sync: (any SyncSource)? = nil) {
         self.model = model
@@ -207,6 +209,7 @@ public struct UpcomingView: View {
                 if fopTaxes {
                     Section { TaxesRow() }
                 }
+                DebtsSections(model: model)
                 if model.timeline.isEmpty {
                     Section {
                         ContentUnavailableView {
@@ -222,7 +225,6 @@ public struct UpcomingView: View {
                         ForEach(model.timeline) { entry in
                             switch entry {
                             case .payment(let item): RecurringLink(model: model, item: item, month: o.month).id(entry.id)
-                            case .debt(let debt, _): DebtLink(model: model, item: debt, inTimeline: true).id(entry.id)
                             }
                         }
                         addButton
@@ -231,17 +233,30 @@ public struct UpcomingView: View {
                 if !model.next.isEmpty {
                     let month = o.month.shifted(1)
                     WalletSection {
-                        ForEach(model.next) { entry in
-                            switch entry {
-                            case .payment(let item): RecurringLink(model: model, item: item, month: month, actions: false)
-                            case .debt(let debt, _): DebtLink(model: model, item: debt, inTimeline: true)
+                        if showsNext {
+                            ForEach(model.next) { entry in
+                                switch entry {
+                                case .payment(let item): RecurringLink(model: model, item: item, month: month, actions: false)
+                                }
                             }
                         }
                     } header: {
-                        Text(month.interval(in: calendar).start, format: .dateTime.month(.wide).year())
+                        Button {
+                            withAnimation(Motion.quick.unless(reduceMotion)) { showsNext.toggle() }
+                        } label: {
+                            HStack {
+                                Text(month.interval(in: calendar).start, format: .dateTime.month(.wide).year())
+                                Spacer()
+                                Image(systemName: "chevron.right")
+                                    .font(.footnote.weight(.semibold))
+                                    .rotationEffect(.degrees(showsNext ? 90 : 0))
+                            }
+                            .contentShape(.rect)
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityValue(Text(showsNext ? "upcoming.next.expanded" : "upcoming.next.collapsed", bundle: #bundle))
                     }
                 }
-                DebtsSections(model: model)
             } else {
                 Section { ProgressView().frame(maxWidth: .infinity) }
             }
@@ -293,7 +308,6 @@ public struct UpcomingView: View {
                 .formatted(.dateTime.day().month(.wide).locale(locale))
             let list = items.map { entry in
                 switch entry {
-                case .debt(let d, _): String(localized: "upcoming.day.debt \(d.name)", bundle: .module, locale: locale)
                 case .payment(let item):
                     switch item.status {
                     case .paid: String(localized: "upcoming.day.paid \(item.description)", bundle: .module, locale: locale)

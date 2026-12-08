@@ -6,6 +6,7 @@ import SwiftUI
 
 public struct MonthView: View {
     @Bindable var model: MonthModel
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var action: RowAction?
     /// The lobe tapped on the rosette; the centre follows it.
     @State private var lobe: String?
@@ -16,17 +17,19 @@ public struct MonthView: View {
     /// The list's full width, kept here so the header's pages keep their size when its row is rebuilt.
     @State private var listWidth: CGFloat = 0
     @Namespace private var categories
-    /// The list's side margin, read from the full-width header row; the review stack aligns to it.
+    /// The list's side margin, read from a card row; full-width sections align to it.
     @State private var sectionMargin = ListMarginReader.margin
     /// False on another tab or under a pushed page, so the rosette's sync loop stops there.
     @State private var onScreen = false
+    /// How far the list is pulled past its top.
+    @State private var pull: CGFloat = 0
+    /// Released past the trigger: the wind-up holds and the growth follows the bounce until the spin takes over.
+    @State private var launched = false
     @Environment(\.scenePhase) private var scenePhase
     /// False on the onboarding sample, where nothing is added.
-    let adds: Bool
 
-    public init(model: MonthModel, adds: Bool = true) {
+    public init(model: MonthModel) {
         self.model = model
-        self.adds = adds
     }
 
     public var body: some View {
@@ -36,10 +39,19 @@ public struct MonthView: View {
                     MonthHeader(
                         months: model.pageMonths, shown: model.month, pages: model.pages, page: $page, selection: $lobe,
                         width: listWidth, bleed: sectionMargin, drawnMonth: drawnMonth, sync: rosetteSync,
-                        syncPercent: model.syncProgress?.percent, onDraw: { drawnMonth = $0 },
+                        syncProgress: model.syncProgress,
+                        pull: canPull || launched ? pull : 0, launched: launched, onPull: canPull ? { Task { await model.pullToSync() } } : nil,
+                        onDraw: { drawnMonth = $0 },
                         go: { month in Task { await model.show(month) } },
                         loadOlder: model.canLoadOlder ? { Task { _ = await model.loadOlderMonths() } } : nil
-                    ) { sectionMargin = $0 }
+                    )
+                } header: {
+                    UpdateNote(
+                        synced: model.hasBank == false ? nil : model.lastSynced, progress: model.syncProgress, pull: canPull ? pull : 0,
+                        side: MonthHeader.side(for: listWidth)
+                    )
+                    .padding(.horizontal, sectionMargin)
+                    .listRowInsets(EdgeInsets())
                 } footer: {
                     if o.hasUncounted {
                         // Without a bank Month has no pull; Savings' pull loads the rates.
@@ -49,6 +61,10 @@ public struct MonthView: View {
                 }
                 // Full width so the neighbouring months peek in from the screen edges.
                 .fullWidthSection()
+                #if os(iOS)
+                    .listSectionMargins(.top, 0)
+                #endif
+                .environment(\.defaultMinListHeaderHeight, 0)
                 if let status {
                     Section { status }
                 }
@@ -105,6 +121,7 @@ public struct MonthView: View {
                 if !o.categories.isEmpty {
                     WalletSection {
                         TopCategories(categories: o.categories, namespace: categories)
+                            .listRowBackground(marginReader)
                     } header: {
                         Text("month.categories", bundle: #bundle)
                     }
@@ -124,6 +141,7 @@ public struct MonthView: View {
                                 Text("month.payments.all", bundle: #bundle)
                             }
                         }
+                        .listRowBackground(marginReader)
                     } header: {
                         Text("month.payments.latest", bundle: #bundle)
                     }
@@ -149,20 +167,9 @@ public struct MonthView: View {
                 .accessibilityAddTraits(month == model.month ? .isSelected : [])
             }
         }
-        .toolbar {
-            if adds {
-                ToolbarItem(placement: .primaryAction) {
-                    Button { model.entering = true } label: {
-                        Label { Text("month.add", bundle: #bundle) } icon: { Image(systemName: "plus") }
-                    }
-                }
-                .visibilityPriority(.high)
-            }
-        }
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { listWidth = $0 }
         .onAppear { onScreen = true }
         .onDisappear { onScreen = false }
-        .bankPull(model)
         .task { await model.reload() }
         .task { await model.followChanges() }
         .navigationDestination(for: CategoriesRoute.self) { _ in
@@ -184,14 +191,35 @@ public struct MonthView: View {
             #endif
         }
         .paymentActions($action, model: model)
-        .sheet(isPresented: $model.entering) { ManualEntrySheet(model: model) }
         .onChange(of: model.month, initial: true) {
             lobe = nil
             page = model.month
         }
         .sensoryFeedback(.selection, trigger: model.month)
+        .onScrollGeometryChange(for: CGFloat.self) { max(0, -($0.contentOffset.y + $0.contentInsets.top)) } action: { _, new in
+            pull = new
+        }
+        // Letting go past the threshold starts the sync; the rosette's spin takes over from the pull.
+        .onScrollPhaseChange { old, new in
+            if old == .interacting, new != .interacting, canPull, pull >= MonthHeader.trigger {
+                launched = true
+                Task {
+                    await model.pullToSync()
+                    // The spin has the angle by now; without a sync the rosette eases back.
+                    withAnimation(Motion.quick.unless(reduceMotion)) { launched = false }
+                }
+            }
+        }
         .onChange(of: model.syncProgress == nil) { _, idle in if !idle { lobe = nil } }
     }
+
+    /// A card row's background that reports the list's side margin; the header row has none to read.
+    private var marginReader: some View {
+        Color.paper.overlay(ListMarginReader { sectionMargin = $0 })
+    }
+
+    /// No pull without a bank, or while a sync runs.
+    var canPull: Bool { model.hasBank != false && model.syncProgress == nil }
 
     /// Locking removes Month from the tree, so `onScreen` covers it too.
     var rosetteSync: RosetteSync {
@@ -199,11 +227,8 @@ public struct MonthView: View {
         return onScreen && scenePhase == .active ? .turning : .held
     }
 
-    /// One line on the sync: progress, else a failure, else a nudge to pull, else when it last ran.
+    /// A failure pill under the rosette; progress and the last update are the note above it.
     var status: AnyView? {
-        if let p = model.syncProgress {
-            return AnyView(SyncStatusRow(stage: p.stage, done: p.done, total: p.total))
-        }
         if model.saveFailed {
             return AnyView(Label { Text("save.failed", bundle: #bundle) } icon: { Image(systemName: "exclamationmark.triangle") }
                 .foregroundStyle(Color.amber))
@@ -212,26 +237,7 @@ public struct MonthView: View {
             return AnyView(Label { Text("month.sync.failed", bundle: #bundle) } icon: { Image(systemName: "exclamationmark.triangle") }
                 .foregroundStyle(Color.amber))
         }
-        guard model.hasBank != false, let synced = model.lastSynced else { return nil }
-        if model.isStale {
-            return AnyView(Label {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("month.stale \(synced.formatted(.relative(presentation: .named)))", bundle: #bundle)
-                    Text("month.stale.action", bundle: #bundle)
-                        .font(.footnote)
-                        .foregroundStyle(Color.textSecondary)
-                }
-            } icon: {
-                Image(systemName: "arrow.down.circle")
-            }
-            .foregroundStyle(Color.amber))
-        }
-        return AnyView(Label {
-            Text("month.updated \(synced.formatted(.relative(presentation: .named, unitsStyle: .abbreviated)))", bundle: #bundle)
-        } icon: {
-            Image(systemName: "checkmark.circle")
-        }
-        .foregroundStyle(Color.textSecondary))
+        return nil
     }
 }
 
@@ -280,40 +286,55 @@ struct MonthHeader: View {
     var bleed: CGFloat = 0
     var drawnMonth: MonthKey?
     var sync: RosetteSync = .none
-    /// Set while a sync runs; the centre shows it instead of the total.
-    var syncPercent: Int?
+    /// Set while a sync runs; the centre shows its eased percent instead of the total.
+    var syncProgress: SyncProgress?
+    var syncPercent: Int? { syncProgress?.percent }
+    /// The pull distance in points: the rosette grows with it, the card says whether it is far enough.
+    var pull: CGFloat = 0
+    var launched = false
+    /// VoiceOver's way to sync; nil when there is nothing to sync.
+    var onPull: (() -> Void)?
     var onDraw: (MonthKey) -> Void = { _ in }
     /// A page settled, or VoiceOver asked for another month.
     var go: (MonthKey) -> Void = { _ in }
     var loadOlder: (() -> Void)?
-    var margin: (CGFloat) -> Void = { _ in }
     @Environment(\.locale) private var locale
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var typeSize
 
     /// The narrowest strip a neighbour peeks through, and how far its partial rosette reaches past it.
-    nonisolated static let peek: CGFloat = 36
+    nonisolated static let peek: CGFloat = 21
     nonisolated static let reveal: CGFloat = 10
 
-    var side: CGFloat { max(0, min(400, width - 2 * Self.peek)) }
+    var side: CGFloat { Self.side(for: width) }
+    nonisolated static func side(for width: CGFloat) -> CGFloat { max(0, min(400, width - 2 * peek)) }
     var inset: CGFloat { max(0, (width - side) / 2) }
     var rosette: RosetteGeometry { pages[shown]?.rosette ?? Self.blank }
     var lobe: RosetteGeometry.Lobe? { rosette.lobes.first { $0.key == selection } }
+    /// How far the list is pulled before letting go syncs.
+    nonisolated static let trigger: CGFloat = 90
+    var ready: Bool { pull >= Self.trigger }
+    /// The rosette winds back up to 20 degrees as the pull nears the trigger, against the sync spin; letting go spins it forward.
+    var pullTurn: Double { reduceMotion ? 0 : -20 * (launched ? 1 : Double(min(pull, Self.trigger) / Self.trigger)) }
     static let blank = RosetteGeometry(categories: [])
 
     var body: some View {
         // At accessibility sizes the total would cover the rosette, so it moves under it.
         let stack = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: 12)) : AnyLayout(ZStackLayout())
-        VStack(spacing: 12) {
+        VStack(spacing: 8) {
             stack {
                 pager
+                    .scaleEffect(reduceMotion ? 1 : 1 + 0.12 * min(pull, Self.trigger) / Self.trigger)
+                    .animation(Motion.quick.unless(reduceMotion), value: pull == 0)
                 centre
             }
             if !rosette.lobes.isEmpty { RosetteLegend(rosette) }
         }
+        .sensoryFeedback(.impact(weight: .medium, intensity: 1), trigger: ready) { _, new in new }
+        .sensoryFeedback(.impact(weight: .light, intensity: 0.6), trigger: ready) { old, _ in old }
         .frame(maxWidth: .infinity)
-        .background(ListMarginReader(read: margin))
         .listRowBackground(Color.clear)
+        .listRowInsets(EdgeInsets(top: 0, leading: 0, bottom: 0, trailing: 0))
     }
 
     private var pager: some View {
@@ -350,7 +371,7 @@ struct MonthHeader: View {
         let (width, side) = (width, side)
         return ZStack {
             if isShown {
-                RosetteView(geometry, selection: $selection, drawsIn: drawnMonth != month, sync: sync, onDraw: { onDraw(month) })
+                RosetteView(geometry, selection: $selection, drawsIn: drawnMonth != month, sync: sync, pullTurn: pullTurn, onDraw: { onDraw(month) })
                     .opacity(geometry.lobes.isEmpty ? 0.35 : 1)
                     // While syncing the centre speaks for the rosette: "Syncing, 40%".
                     .accessibilityHidden(geometry.lobes.isEmpty || syncPercent != nil)
@@ -416,11 +437,7 @@ struct MonthHeader: View {
     private var centre: some View {
         let spent = pages[shown]?.spentMinor ?? 0
         return VStack(spacing: 4) {
-            if syncPercent != nil {
-                Text("month.syncing.rosette", bundle: #bundle)
-                    .font(.subheadline)
-                    .foregroundStyle(Color.ink.opacity(0.85))
-            } else if let lobe {
+            if let lobe {
                 Label { Text(CategoryStyle.name(lobe.key)) } icon: { Image(systemName: CategoryStyle.symbol(lobe.key)) }
                     .font(.subheadline.weight(.medium))
                     .foregroundStyle(CategoryStyle.ink(lobe.key))
@@ -430,18 +447,16 @@ struct MonthHeader: View {
                     .foregroundStyle(Color.ink.opacity(0.85))
             }
             let amount = lobe?.spentMinor ?? spent
-            Text(syncPercent.map { (Double($0) / 100).formatted(.percent.locale(locale)) } ?? Money.uah(amount).formatted(locale: locale))
+            Text(Money.uah(amount).formatted(locale: locale))
+                .contentTransition(.numericText(value: Double(amount)))
                 .font(.amount())
-                .contentTransition(.numericText(value: syncPercent.map(Double.init) ?? Double(amount)))
                 .monospacedDigit()
                 .fontDesign(.rounded)
                 .minimumScaleFactor(0.5)
                 .lineLimit(1)
                 .foregroundStyle(Color.ink)
             Group {
-                if syncPercent != nil {
-                    EmptyView()
-                } else if let lobe {
+                if let lobe {
                     Text(lobe.shareText(locale: locale))
                     Text(lobe.deltaText(locale: locale))
                 } else if let income = rosette.incomeText(locale: locale) {
@@ -452,7 +467,7 @@ struct MonthHeader: View {
             // A plain colour: hierarchical styles turn vibrant on glass and fall below AA.
             .foregroundStyle(Color.ink.opacity(0.85))
         }
-        .padding(.horizontal, 20)
+        .padding(.horizontal, 12)
         .padding(.vertical, 6)
         // Glass so the rosette refracts through the total; an agreed exception to glass on navigation only.
         .glassEffect(.regular, in: .rect(cornerRadius: 18))
@@ -462,7 +477,6 @@ struct MonthHeader: View {
         .allowsHitTesting(selection != nil)
         .animation(Motion.quick.unless(reduceMotion), value: selection)
         .animation(Motion.value.unless(reduceMotion), value: spent)
-        .animation(Motion.value.unless(reduceMotion), value: syncPercent)
         .accessibilityElement(children: .combine)
         // Stays in place across months, so VoiceOver keeps its focus while adjusting.
         .accessibilityValue(Text(shown.date, format: .dateTime.month(.wide).year()))
@@ -474,6 +488,9 @@ struct MonthHeader: View {
             }
         }
         .accessibilityActions {
+            if let onPull {
+                Button(action: onPull) { Text("month.sync", bundle: #bundle) }
+            }
             if shown != months.first {
                 Button { step(-1) } label: { Text("month.previous", bundle: #bundle) }
             }
@@ -699,35 +716,86 @@ public struct DayRow: View {
     List {
         MonthHeader(
             months: [month.shifted(-1), month], shown: month, pages: [month: page], page: .constant(month), selection: $lobe,
-            width: 402, bleed: 20, sync: .turning, syncPercent: 40)
+            width: 402, bleed: 20, sync: .turning, syncProgress: SyncProgress(stage: .recent, overallDone: 2, overallTotal: 5))
     }
 }
 
-/// One line on what the sync does now; history adds why it takes a while.
-struct SyncStatusRow: View {
-    let stage: SyncStage
-    let done: Int
-    let total: Int
+/// Small text above the rosette. The first line says when the data was updated (while pulling, or when it is older than
+/// yesterday); the second line follows a pull and then the running sync. Only the amber stale line takes room (one line).
+struct UpdateNote: View {
+    let synced: Date?
+    let progress: SyncProgress?
+    let pull: CGFloat
+    /// The rosette's square: it grows while pulled, so the note clears the larger square.
+    var side: CGFloat = 0
+    @Environment(\.locale) private var locale
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @ScaledMetric(relativeTo: .footnote) private var line: CGFloat = 18
 
     var body: some View {
-        Label {
-            VStack(alignment: .leading, spacing: 2) {
-                let step = min(done + 1, total)
-                switch stage {
-                case .starting:
-                    Text("month.syncing.start", bundle: #bundle)
-                case .recent:
-                    Text("month.syncing \(step) \(total)", bundle: #bundle)
-                case .history(let month):
-                    let name = month.interval(in: .current).start.formatted(.dateTime.month(.wide))
-                    Text("month.syncing.history \(name) \(step) \(total)", bundle: #bundle)
-                    Text("month.syncing.history.note", bundle: #bundle)
-                        .font(.footnote)
-                }
+        let old = synced.map { !Calendar.current.isDateInToday($0) && !Calendar.current.isDateInYesterday($0) } ?? false
+        let pulling = pull > 2
+        let ready = pull >= MonthHeader.trigger
+        let growth = reduceMotion ? 0 : 0.06 * side * min(pull, MonthHeader.trigger) / MonthHeader.trigger
+        // The reserved height must not change with the pull: the list measures the pull from it, so a change feeds back.
+        let lines = Self.lineCount(synced: synced, progress: progress, restingStale: old)
+        let reserved = lines > 0 ? CGFloat(lines) * line + 8 : 0
+        VStack(spacing: 2) {
+            if let synced, pulling || old || progress != nil {
+                Text("month.updated \(Self.day(synced)) \(synced.formatted(date: .omitted, time: .shortened))", bundle: #bundle)
+                    .foregroundStyle(old ? Color.amber : Color.textSecondary)
             }
-        } icon: {
-            ProgressView()
+            if let progress {
+                SyncPercent(progress) { percent in
+                    Group { Self.progressLines(progress, percent: (Double(percent ?? progress.percent) / 100).formatted(.percent.locale(locale))) }
+                        .monospacedDigit()
+                }
+            } else if pulling {
+                Text(ready ? "month.pull.ready" : "month.pull.more", bundle: #bundle)
+            }
         }
+        .font(.footnote)
+        .textCase(nil)
+        .multilineTextAlignment(.center)
         .foregroundStyle(Color.textSecondary)
+        .fixedSize(horizontal: false, vertical: true)
+        .padding(.bottom, 8)
+        // Lifted, not padded: the note is the list's header, so a size change on every pull frame would re-measure it mid-drag.
+        .offset(y: -growth)
+        .frame(maxWidth: .infinity, alignment: .bottom)
+        .frame(height: reserved, alignment: .bottom)
+        .animation(Motion.quick.unless(reduceMotion), value: reserved)
+        .animation(.default, value: pulling)
+        .animation(.default, value: ready)
+        .animation(.default, value: progress == nil)
+        .accessibilityElement(children: .combine)
+        .accessibilityValue(Text(verbatim: progress.map { (Double($0.percent) / 100).formatted(.percent) } ?? ""))
+    }
+
+    static func lineCount(synced: Date?, progress: SyncProgress?, restingStale: Bool) -> Int {
+        guard let progress else { return restingStale ? 1 : 0 }
+        var lines = synced == nil ? 0 : 1
+        if case .history = progress.stage { lines += 2 } else { lines += 1 }
+        return lines
+    }
+
+    /// "yesterday" for today and yesterday, else "Oct 2".
+    static func day(_ date: Date) -> String {
+        let cal = Calendar.current
+        if cal.isDateInToday(date) || cal.isDateInYesterday(date) {
+            return date.formatted(.relative(presentation: .named))
+        }
+        return date.formatted(.dateTime.month(.abbreviated).day())
+    }
+
+    @ViewBuilder static func progressLines(_ p: SyncProgress, percent: String) -> some View {
+        switch p.stage {
+        case .starting, .recent:
+            Text("month.syncing \(percent)", bundle: #bundle)
+        case .history(let month):
+            let name = month.interval(in: .current).start.formatted(.dateTime.month(.wide))
+            Text("month.syncing.history \(name) \(percent)", bundle: #bundle)
+            Text("month.syncing.history.note", bundle: #bundle)
+        }
     }
 }

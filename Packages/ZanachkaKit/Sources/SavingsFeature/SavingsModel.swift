@@ -50,8 +50,8 @@ public final class SavingsModel {
         }
     }
 
-    func addHolding(name: String, currency: String, amountMinor: Int) async -> Bool {
-        await write { _ = try $0.addHolding(name: name, currency: currency, amountMinor: amountMinor) }
+    func addHolding(name: String, currency: String, amountMinor: Int, kind: String = "cash") async -> Bool {
+        await write { _ = try $0.addHolding(name: name, currency: currency, amountMinor: amountMinor, kind: kind) }
     }
 
     func detail(_ id: String) async -> HoldingDetail? {

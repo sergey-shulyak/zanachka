@@ -613,23 +613,6 @@
         }
       }
     },
-    "upcoming.day.debt %@" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "debt, %@"
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "борг, %@"
-          }
-        }
-      }
-    },
     "upcoming.day.due %@" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1036,23 +1019,6 @@
         }
       }
     },
-    "upcoming.debt %@" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Debt · %@"
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Борг · %@"
-          }
-        }
-      }
-    },
     "upcoming.editor.amount" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1219,6 +1185,40 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Позначити як сплачений"
+          }
+        }
+      }
+    },
+    "upcoming.next.collapsed" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Collapsed"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Згорнуто"
+          }
+        }
+      }
+    },
+    "upcoming.next.expanded" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Expanded"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Розгорнуто"
           }
         }
       }

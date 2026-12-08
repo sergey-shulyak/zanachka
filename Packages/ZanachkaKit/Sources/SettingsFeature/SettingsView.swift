@@ -25,6 +25,8 @@ public struct SettingsView: View {
     @AppStorage(AppleIntelligence.settingKey) private var usesAppleIntelligence = false
     @AppStorage(WidgetSnapshot.amountsSettingKey) private var widgetAmounts = false
     @AppStorage(FOPTaxes.settingKey) private var fopTaxes = false
+    @AppStorage(Appearance.lightKey, store: Appearance.defaults) private var light = Palette.paper
+    @AppStorage(Appearance.darkKey, store: Appearance.defaults) private var dark = Palette.leather
     @Environment(\.dismiss) private var dismiss
     @Environment(\.openURL) private var openURL
 
@@ -47,19 +49,30 @@ public struct SettingsView: View {
                 privacy
                 features
                 data
-                #if os(iOS)
-                    WalletSection {
+                WalletSection {
+                    NavigationLink { AppearanceSettings() } label: {
+                        LabeledContent {
+                            Text(verbatim: "\(light.name) · \(dark.name)")
+                        } label: {
+                            Text("settings.appearance", bundle: #bundle)
+                        }
+                    }
+                    #if os(iOS)
                         Button {
                             openURL(URL(string: UIApplication.openSettingsURLString)!)
                         } label: {
                             Text("settings.language", bundle: #bundle)
                         }
-                    } footer: {
+                    #endif
+                } footer: {
+                    #if os(iOS)
                         Text("settings.language.footer", bundle: #bundle)
-                    }
-                #endif
+                    #endif
+                }
                 about
             }
+            // Colours resolve when a view is built, so a new palette rebuilds the form but not the stack above it.
+            .id("\(light.rawValue)-\(dark.rawValue)")
             .navigationTitle(Text("settings.title", bundle: #bundle))
             .inlineTitleAtAccessibilitySizes()
             .toolbar {

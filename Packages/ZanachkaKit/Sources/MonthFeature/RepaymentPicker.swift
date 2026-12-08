@@ -98,13 +98,7 @@ struct RepaymentAmountStep: View {
 
     var body: some View {
         Form {
-            WalletSection {
-                TextField(text: $amount) { Text("repayment.amount.field \(debt.currency)", bundle: #bundle) }
-                    .font(.amount(.title2))
-                    #if os(iOS)
-                        .keyboardType(.decimalPad)
-                    #endif
-            } footer: {
+            AmountEntry(Text("repayment.amount.field \(debt.currency)", bundle: #bundle), text: $amount, currency: debt.currency) {
                 if failed {
                     Text("save.failed", bundle: #bundle).foregroundStyle(Color.amber)
                 } else {

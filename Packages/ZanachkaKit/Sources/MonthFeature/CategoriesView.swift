@@ -9,6 +9,7 @@ struct CategoriesRoute: Hashable {}
 struct CategoriesView: View {
     let model: MonthModel
     let namespace: Namespace.ID
+    @State private var editingBudget = false
 
     var body: some View {
         WalletList {
@@ -17,13 +18,14 @@ struct CategoriesView: View {
                     .accessibilityHint(Text("categoryPage.hint", bundle: #bundle))
                     .matchedTransitionSource(id: c.key, in: namespace)
             }
-            if let overview = model.overview { BudgetSection(key: nil, use: overview.totalBudget, model: model) }
+            if let overview = model.overview { BudgetSection(key: nil, use: overview.totalBudget, editing: $editingBudget) }
             Section {
                 NavigationLink(value: RulesRoute()) {
                     Label { Text("rules.title", bundle: #bundle).foregroundStyle(Color.ink) } icon: { Image(systemName: "pin") }
                 }
             }
         }
+        .sheet(isPresented: $editingBudget) { BudgetSheet(key: nil, current: model.overview?.totalBudget?.budgetMinor, model: model) }
         .navigationTitle(Text("month.categories", bundle: #bundle))
         .toolbar {
             ToolbarItem(placement: .primaryAction) {

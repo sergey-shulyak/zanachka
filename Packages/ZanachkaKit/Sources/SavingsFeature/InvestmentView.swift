@@ -141,10 +141,7 @@ struct AddInvestmentSheet: View {
                     Text("holding.currency", bundle: #bundle)
                 }
                 .pickerStyle(navigationLinkAt: typeSize)
-                TextField(text: $amount) { Text("investment.value", bundle: #bundle) }
-                    #if os(iOS)
-                        .keyboardType(.decimalPad)
-                    #endif
+                AmountRow(Text("investment.value", bundle: #bundle), text: $amount, currency: currency)
                 if failed { Text("save.failed", bundle: #bundle).foregroundStyle(Color.amber) }
             }
             .navigationTitle(Text("savings.investment.add", bundle: #bundle))

@@ -1142,36 +1142,53 @@
         }
       }
     },
-    "month.stale %@" : {
+    "month.pull.more" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Last synced %@"
+            "value" : "Pull further to sync"
           }
         },
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Остання синхронізація %@"
+            "value" : "Потягніть далі, щоб синхронізувати"
           }
         }
       }
     },
-    "month.stale.action" : {
+    "month.pull.ready" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Pull down to sync"
+            "value" : "Release to sync"
           }
         },
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Потягніть униз, щоб синхронізувати"
+            "value" : "Відпустіть, щоб синхронізувати"
+          }
+        }
+      }
+    },
+    "month.sync" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sync"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Синхронізувати"
           }
         }
       }
@@ -1193,36 +1210,36 @@
         }
       }
     },
-    "month.syncing %lld %lld" : {
+    "month.syncing %@" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Updating bank accounts (%1$lld/%2$lld)"
+            "value" : "Updating bank accounts · %@"
           }
         },
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Оновлюємо рахунки (%1$lld/%2$lld)"
+            "value" : "Оновлюємо рахунки · %@"
           }
         }
       }
     },
-    "month.syncing.history %@ %lld %lld" : {
+    "month.syncing.history %@ %@" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Loading history: %1$@ (%2$lld/%3$lld)"
+            "value" : "Loading history: %1$@ · %2$@"
           }
         },
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Завантажуємо історію: %1$@ (%2$lld/%3$lld)"
+            "value" : "Завантажуємо історію: %1$@ · %2$@"
           }
         }
       }
@@ -1240,40 +1257,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Перша синхронізація завантажує 3 місяці, близько хвилини на рахунок"
-          }
-        }
-      }
-    },
-    "month.syncing.rosette" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Syncing"
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Синхронізація"
-          }
-        }
-      }
-    },
-    "month.syncing.start" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Syncing bank accounts"
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Синхронізуємо рахунки"
           }
         }
       }
@@ -1329,19 +1312,19 @@
         }
       }
     },
-    "month.updated %@" : {
+    "month.updated %@ %@" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Updated %@"
+            "value" : "Updated %@, %@"
           }
         },
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Оновлено %@"
+            "value" : "Оновлено %@, %@"
           }
         }
       }

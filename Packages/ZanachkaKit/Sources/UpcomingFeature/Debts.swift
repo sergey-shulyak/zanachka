@@ -4,40 +4,31 @@ import Store
 import SwiftUI
 import UserNotifications
 
-/// A recurring payment or a dated debt on Upcoming's timeline.
+/// A recurring payment on Upcoming's timeline; debts keep to their own section.
 public enum TimelineEntry: Sendable, Equatable, Identifiable {
     case payment(UpcomingOverview.Item)
-    case debt(DebtsOverview.Item, day: Int)
 
     public var id: String {
         switch self {
         case .payment(let p): p.id
-        case .debt(let d, _): "debt|\(d.id)"
         }
     }
 
     var day: Int {
         switch self {
         case .payment(let p): p.day
-        case .debt(_, let day): day
         }
     }
 
-    /// An overdue debt reads as late, an open one as due.
     var status: Recurring.Status {
         switch self {
         case .payment(let p): p.status
-        case .debt(let d, _): d.isOverdue ? .late : .due
         }
     }
 
-    /// Payments in their order, then open debts due this month, by day.
-    static func merge(_ payments: [UpcomingOverview.Item], debts: DebtsOverview?, month: MonthKey, calendar: Calendar) -> [TimelineEntry] {
-        let dated = (debts?.open ?? []).compactMap { d -> TimelineEntry? in
-            guard let due = d.dueDate, MonthKey(due, calendar: calendar) == month else { return nil }
-            return .debt(d, day: calendar.component(.day, from: due))
-        }
-        return (payments.map(TimelineEntry.payment) + dated).enumerated()
+    /// Payments in their order, by day.
+    static func merge(_ payments: [UpcomingOverview.Item]) -> [TimelineEntry] {
+        payments.map(TimelineEntry.payment).enumerated()
             .sorted { ($0.element.day, $0.offset) < ($1.element.day, $1.offset) }
             .map(\.element)
     }
@@ -102,6 +93,10 @@ struct DebtsSections: View {
                     if debts.hasUncounted { Text("debts.net.uncounted", bundle: #bundle) }
                 }
             }
+            if let debts {
+                // One list: what you owe, then what you're owed; the arrows tell them apart.
+                ForEach(debts.iOwe + debts.owedToMe) { DebtLink(model: model, item: $0) }
+            }
             Button { adding = true } label: {
                 Label { Text("debts.add", bundle: #bundle) } icon: { Image(systemName: "plus") }
             }
@@ -111,24 +106,6 @@ struct DebtsSections: View {
             Text("debts.title", bundle: #bundle)
         }
         if let debts {
-            // Dated debts shown on the timeline above are not repeated here.
-            let shown = Set((model.timeline + model.next).compactMap { if case .debt(let d, _) = $0 { d.id } else { nil } })
-            let iOwe = debts.iOwe.filter { !shown.contains($0.id) }
-            let owedToMe = debts.owedToMe.filter { !shown.contains($0.id) }
-            if !iOwe.isEmpty {
-                WalletSection {
-                    ForEach(iOwe) { DebtLink(model: model, item: $0) }
-                } header: {
-                    Text("debts.iOwe", bundle: #bundle)
-                }
-            }
-            if !owedToMe.isEmpty {
-                WalletSection {
-                    ForEach(owedToMe) { DebtLink(model: model, item: $0) }
-                } header: {
-                    Text("debts.owedToMe", bundle: #bundle)
-                }
-            }
             if !debts.paid.isEmpty {
                 Section {
                     NavigationLink(value: UpcomingRoute.paidDebts) {
@@ -147,17 +124,14 @@ struct DebtsSections: View {
 struct DebtLink: View {
     let model: UpcomingModel
     let item: DebtsOverview.Item
-    var inTimeline = false
 
     var body: some View {
-        NavigationLink(value: UpcomingRoute.debt(item.id)) { DebtRow(item: item, inTimeline: inTimeline) }
+        NavigationLink(value: UpcomingRoute.debt(item.id)) { DebtRow(item: item) }
     }
 }
 
 struct DebtRow: View {
     let item: DebtsOverview.Item
-    /// Among the bills, the name reads "Debt · Ostap".
-    var inTimeline = false
     @Environment(\.locale) private var locale
     @Environment(\.dynamicTypeSize) private var typeSize
 
@@ -172,9 +146,7 @@ struct DebtRow: View {
             VStack(alignment: .leading, spacing: 2) {
                 Group {
                     if tall {
-                        WholeWords(inTimeline ? String(localized: "upcoming.debt \(item.name)", bundle: .module) : item.name)
-                    } else if inTimeline {
-                        Text("upcoming.debt \(item.name)", bundle: #bundle)
+                        WholeWords(item.name)
                     } else {
                         Text(verbatim: item.name)
                     }
@@ -405,11 +377,7 @@ struct DebtEditor: View {
                     // The segmented control stays tiny at accessibility sizes; inline rows grow with the text.
                     .pickerStyle(segmentedOrInlineAt: typeSize)
                     TextField(text: $name) { Text("debts.name", bundle: #bundle) }
-                    TextField(text: $amount) { Text("debts.amount", bundle: #bundle) }
-                        .font(.amount(.title2))
-                        #if os(iOS)
-                            .keyboardType(.decimalPad)
-                        #endif
+                    AmountRow(Text("debts.amount", bundle: #bundle), text: $amount, currency: currency)
                     // Repayments are kept in the debt's currency, so it stays once there are any.
                     Picker(selection: $currency) {
                         ForEach(currencies, id: \.self) { Text(verbatim: Money.pickerName($0, locale: locale)) }
@@ -518,12 +486,8 @@ struct RepaymentSheet: View {
     var body: some View {
         NavigationStack {
             Form {
+                AmountEntry(Text("debts.repayment.amount \(item.currency)", bundle: #bundle), text: $amount, currency: item.currency)
                 WalletSection {
-                    TextField(text: $amount) { Text("debts.repayment.amount \(item.currency)", bundle: #bundle) }
-                        .font(.amount(.title2))
-                        #if os(iOS)
-                            .keyboardType(.decimalPad)
-                        #endif
                     DatePicker(selection: $date, in: ...Date(), displayedComponents: .date) { Text("debts.repayment.date", bundle: #bundle) }
                 } footer: {
                     if failed { Text("debts.saveFailed", bundle: #bundle).foregroundStyle(Color.amber) }

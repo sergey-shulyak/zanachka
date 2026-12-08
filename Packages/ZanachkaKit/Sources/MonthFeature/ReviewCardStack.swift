@@ -130,26 +130,22 @@ struct ReviewCardStack: View {
     /// Where letting go will send the card: the first category's stamp on the right, "Later" on the left.
     @ViewBuilder func target(_ item: MonthOverview.ReviewItem, x: CGFloat) -> some View {
         let strength = min(abs(x) / Self.threshold, 1)
-        if x > 0, let key = keys(item).first {
-            CategoryStamp(key: key)
-                .frame(maxWidth: 140)
-                .rotationEffect(.degrees(-8))
-                .scaleEffect(0.8 + 0.2 * strength)
-                .opacity(strength)
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-                .padding(12)
-                .accessibilityHidden(true)
+        let sign: Double = x > 0 ? 1 : -1
+        let stamp: (String, SwipeStamp.Tone, Text)? = if x > 0, let key = keys(item).first {
+            (CategoryStyle.symbol(key), .confirm, Text(CategoryStyle.name(key)))
         } else if x < 0 {
-            Label { Text("review.later", bundle: #bundle) } icon: { Image(systemName: "clock") }
-                .font(.headline)
-                .foregroundStyle(Color.ink)
-                .padding(.horizontal, 12)
-                .padding(.vertical, 6)
-                .background(Color.leaf, in: .capsule)
-                .scaleEffect(0.8 + 0.2 * strength)
+            ("clock", .later, Text("review.later", bundle: #bundle))
+        } else {
+            nil
+        }
+        if let stamp {
+            SwipeStamp(symbol: stamp.0, tone: stamp.1, title: stamp.2)
+                .scaleEffect(reduceMotion ? 1 : 0.6 + 0.4 * strength + (crossed ? 0.06 : 0))
+                .rotationEffect(.degrees(reduceMotion ? 0 : -8 * sign))
                 .opacity(strength)
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
-                .padding(12)
+                .animation(reduceMotion ? nil : .spring(duration: 0.25, bounce: 0.5), value: crossed)
+                .offset(x: -12 * sign, y: -10)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: sign > 0 ? .topLeading : .topTrailing)
                 .accessibilityHidden(true)
         }
     }
@@ -242,9 +238,7 @@ struct ReviewCardStack: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .foregroundStyle(Color.ink)
         .padding(20)
-        .background {
-            RoundedRectangle(cornerRadius: 22).fill(Color.paper).shadow(color: .black.opacity(0.12), radius: 6, y: 3)
-        }
+        .paperElevation(RoundedRectangle(cornerRadius: 22))
         .overlay(RoundedRectangle(cornerRadius: 22).stroke(Color.leaf, lineWidth: 1))
         .accessibilityElement(children: .contain)
         .accessibilityAction(named: Text("review.later", bundle: #bundle)) { commit(item, .later) }

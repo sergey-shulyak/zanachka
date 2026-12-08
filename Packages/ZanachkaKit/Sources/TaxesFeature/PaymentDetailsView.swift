@@ -291,16 +291,8 @@ struct PaymentSheet: View {
     var body: some View {
         NavigationStack {
             Form {
+                AmountEntry(Text("taxes.payment.amount", bundle: #bundle), text: $amount, currency: "UAH")
                 WalletSection {
-                    LabeledContent {
-                        TextField(text: $amount) { Text("taxes.payment.amount", bundle: #bundle) }
-                            .multilineTextAlignment(.trailing)
-                            #if os(iOS)
-                                .keyboardType(.decimalPad)
-                            #endif
-                    } label: {
-                        Text("taxes.payment.amount", bundle: #bundle)
-                    }
                     DatePicker(selection: $paidAt, in: ...Date(), displayedComponents: .date) { Text("taxes.payment.date", bundle: #bundle) }
                 } header: {
                     TaxName(type: type)

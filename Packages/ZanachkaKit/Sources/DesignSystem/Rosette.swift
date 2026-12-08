@@ -65,7 +65,7 @@ public struct RosetteGeometry: Sendable, Equatable {
         self.guide = guide
     }
 
-    static let base = 0.17, top = 0.44
+    static let base = 0.17, top = 0.455
     static let lineCount = 12, samples = 96
 
     /// Twelve nested engraved lines, mirrored about the lobe's axis, meeting on the base circle at its edges.
@@ -170,6 +170,7 @@ public struct RosetteView: View {
     let selection: Binding<String?>?
     let drawsIn: Bool
     let sync: RosetteSync
+    let pullTurn: Double
     let onDraw: () -> Void
     @State private var replay = 0
     /// The data at the sync's start; the fins settle into the new data once it ends.
@@ -179,12 +180,13 @@ public struct RosetteView: View {
 
     public init(
         _ geometry: RosetteGeometry, selection: Binding<String?>? = nil, drawsIn: Bool = true, sync: RosetteSync = .none,
-        onDraw: @escaping () -> Void = {}
+        pullTurn: Double = 0, onDraw: @escaping () -> Void = {}
     ) {
         self.geometry = geometry
         self.selection = selection
         self.drawsIn = drawsIn
         self.sync = sync
+        self.pullTurn = pullTurn
         self.onDraw = onDraw
     }
 
@@ -192,7 +194,7 @@ public struct RosetteView: View {
 
     public var body: some View {
         RosetteDrawing(
-            geometry: shown, selection: sync == .none ? selection : nil, sync: sync,
+            geometry: shown, selection: sync == .none ? selection : nil, sync: sync, pullTurn: pullTurn,
             startsDrawn: reduceMotion || !(drawsIn || replay > 0)
         )
             .id(replay)
@@ -212,6 +214,10 @@ struct RosetteDrawing: View {
     let geometry: RosetteGeometry
     let selection: Binding<String?>?
     let sync: RosetteSync
+    /// Degrees from the pull, on top of the sync pose.
+    let pullTurn: Double
+    /// The last pull angle, so the spin can start from it when the pull lets go into a sync.
+    @State private var lastPull: Double = 0
     @State private var progress: Double
     @State private var symbolsShown: Bool
     /// Whole steps; each event adds one, so a wave runs through the lines once.
@@ -222,15 +228,22 @@ struct RosetteDrawing: View {
     @State private var glided: String?
     /// Set while the sync loop runs; the pose is computed from it per frame, never stored.
     @State private var spinStart: Date?
+    /// Degrees the spin began at: the pull angle it continues.
+    @State private var spinFrom: Double = 0
+    /// The spin began from a pull, so it starts with a flick.
+    @State private var spinKick = false
+    /// Full frame rate while the flick is fast; 30 fps is enough for the slow turn.
+    @State private var flicking = false
     /// The pose when the loop is not running; animates to still as a sync ends.
     @State private var rest = SyncPose.still
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.locale) private var locale
 
-    init(geometry: RosetteGeometry, selection: Binding<String?>?, sync: RosetteSync = .none, startsDrawn: Bool) {
+    init(geometry: RosetteGeometry, selection: Binding<String?>?, sync: RosetteSync = .none, pullTurn: Double = 0, startsDrawn: Bool) {
         self.geometry = geometry
         self.selection = selection
         self.sync = sync
+        self.pullTurn = pullTurn
         _progress = State(initialValue: startsDrawn ? 1 : 0)
         _symbolsShown = State(initialValue: startsDrawn)
         _turn = State(initialValue: startsDrawn ? 0 : -20)
@@ -241,24 +254,36 @@ struct RosetteDrawing: View {
 
     var body: some View {
         // Ticks only while a sync turns the rosette; paused, it draws nothing new.
-        TimelineView(.animation(minimumInterval: 1.0 / 30, paused: spinStart == nil)) { context in
-            drawing(spinStart.map { SyncPose(elapsed: context.date.timeIntervalSince($0), count: geometry.lobes.count) } ?? rest)
+        TimelineView(.animation(minimumInterval: flicking ? nil : 1.0 / 30, paused: spinStart == nil)) { context in
+            drawing(spinStart.map { SyncPose(elapsed: context.date.timeIntervalSince($0), count: geometry.lobes.count, startTurn: spinFrom, kick: spinKick) } ?? rest)
         }
         .onAppear {
             guard progress < 1 else { return }
             withAnimation(.linear(duration: 1)) { progress = 1 }
             withAnimation(.easeOut(duration: 1.5)) { turn = 0 }
             withAnimation(.easeInOut(duration: 1.5)) { waves += 1 }
-            withAnimation(.easeIn(duration: 0.2).delay(0.8)) { symbolsShown = true }
+            // After the last fin has finished growing, so no symbol sits at a fin still on its way out.
+            withAnimation(.easeIn(duration: 0.2).delay(1.0)) { symbolsShown = true }
         }
         .onChange(of: geometry) {
             guard !reduceMotion else { return }
             withAnimation(.easeInOut(duration: 1.5)) { waves += 1 }
         }
+        .onChange(of: pullTurn) { _, new in if new != 0 { lastPull = new } }
         .onChange(of: moving, initial: true) { _, moving in
             if moving {
                 rest = .still
+                spinFrom = pullTurn != 0 ? pullTurn : lastPull
+                spinKick = spinFrom != 0
+                lastPull = 0
                 spinStart = .now
+                if spinKick {
+                    flicking = true
+                    Task {
+                        try? await Task.sleep(for: .seconds(SyncPose.flickTime))
+                        flicking = false
+                    }
+                }
                 return
             }
             guard let start = spinStart else { return }
@@ -268,7 +293,7 @@ struct RosetteDrawing: View {
                 rest = .still
                 return
             }
-            let pose = SyncPose(elapsed: Date.now.timeIntervalSince(start), count: geometry.lobes.count)
+            let pose = SyncPose(elapsed: Date.now.timeIntervalSince(start), count: geometry.lobes.count, startTurn: spinFrom, kick: spinKick)
             rest = pose
             let target = (pose.turn / 360).rounded(.up) * 360
             withAnimation(.easeInOut(duration: 0.6 + (target - pose.turn) / 360)) {
@@ -298,7 +323,8 @@ struct RosetteDrawing: View {
             }
         }
         .sensoryFeedback(.selection, trigger: glided) { _, new in new != nil }
-        .rotationEffect(.degrees(turn + pose.turn))
+        // The spin owns the angle once it runs; the pull's share fades out underneath it.
+        .rotationEffect(.degrees(turn + pose.turn + (spinStart == nil ? pullTurn : 0)))
         .aspectRatio(1, contentMode: .fit)
     }
 
@@ -307,29 +333,29 @@ struct RosetteDrawing: View {
             GuideShape(path: geometry.guide, progress: progress)
                 .stroke(Color.accent.opacity(0.45), lineWidth: 0.6)
             ForEach(Array(geometry.lobes.enumerated()), id: \.element.key) { i, lobe in
-                LobeLayer(lobe: lobe, index: i, count: geometry.lobes.count, progress: progress, wave: waves, selected: selected)
+                LobeLayer(lobe: lobe, index: i, count: geometry.lobes.count, progress: progress, wave: waves, selected: selected, breath: pose.breath(i))
                     .equatable()
-                    // Each fin swells from the centre as a whole; its cached path is not rebuilt per frame.
-                    .scaleEffect(pose.breath(i))
                     .transition(.opacity)
             }
         }
         .animation(Motion.reveal.unless(reduceMotion), value: geometry)
         .animation(Motion.quick, value: selected)
-        // No drawingGroup: flattened, every sync frame re-stroked all fins; unflattened, the breath and turn
-        // stay transforms of fins already drawn.
+        // No drawingGroup: flattened, every sync frame re-stroked all fins; unflattened, the turn stays a transform.
     }
 
     private func symbols(fit: CGAffineTransform, side: CGFloat, pose: SyncPose) -> some View {
-        ForEach(Array(geometry.lobes.enumerated()).filter { $1.showsSymbol || $1.key == selected }, id: \.element.key) { i, lobe in
-            let tip = lobe.tip.applying(fit)
+        let center = CGPoint(x: 0.5, y: 0.5).applying(fit)
+        return ForEach(Array(geometry.lobes.enumerated()).filter { $1.showsSymbol || $1.key == selected }, id: \.element.key) { i, lobe in
             Image(systemName: CategoryStyle.symbol(lobe.key))
                 .font(.system(size: side * 0.045, weight: .semibold))
                 .foregroundStyle(CategoryStyle.ink(lobe.key))
                 .opacity(!symbolsShown ? 0 : selected == nil || selected == lobe.key ? 1 : 0.25)
-                .position(tip)
-                // Rides on its fin's breath.
-                .scaleEffect(pose.breath(i))
+                // The rosette's turn carries the position round with the fin; this keeps the glyph upright.
+                .rotationEffect(.degrees(-(turn + pose.turn + (spinStart == nil ? pullTurn : 0))))
+                .position(center)
+                // Follows the fin's angle and reach (animated like the lobe itself) and its breath.
+                .modifier(SymbolPlacement(angle: lobe.angle, reach: lobe.reach, breath: pose.breath(i), fit: fit))
+                .transition(.opacity)
                 .accessibilityHidden(true)
         }
         .animation(Motion.reveal.unless(reduceMotion), value: geometry)
@@ -338,6 +364,8 @@ struct RosetteDrawing: View {
     /// Picks the lobe under a held finger; nil ends the glide.
     private func glide(to point: CGPoint?, in size: CGSize, selection: Binding<String?>) {
         guard let point, !geometry.lobes.isEmpty else {
+            // Lifting after a glide returns to the month's total; a tap keeps its selection.
+            if glided != nil { selection.wrappedValue = nil }
             glided = nil
             return
         }
@@ -373,6 +401,28 @@ struct RosetteDrawing: View {
     }
 }
 
+/// Moves a view from the rosette's centre to a fin's tip; angle and reach animate with the fin's own shape.
+struct SymbolPlacement: GeometryEffect {
+    var angle: Double
+    var reach: Double
+    let breath: Double
+    let fit: CGAffineTransform
+
+    var animatableData: AnimatablePair<Double, Double> {
+        get { AnimatablePair(angle, reach) }
+        set {
+            angle = newValue.first
+            reach = newValue.second
+        }
+    }
+
+    func effectValue(size: CGSize) -> ProjectionTransform {
+        let tip = RosetteGeometry.point(angle, reach * breath + 0.035)
+        let at = tip.applying(fit), centre = CGPoint(x: 0.5, y: 0.5).applying(fit)
+        return ProjectionTransform(CGAffineTransform(translationX: at.x - centre.x, y: at.y - centre.y))
+    }
+}
+
 /// One fin; equal while only the sync pose changes, so the loop never re-evaluates or rebuilds it.
 struct LobeLayer: View, Equatable {
     let lobe: RosetteGeometry.Lobe
@@ -381,16 +431,17 @@ struct LobeLayer: View, Equatable {
     let progress: Double
     let wave: Double
     let selected: String?
+    var breath = 1.0
 
     var body: some View {
         let ink = CategoryStyle.ink(lobe.key)
         let dimmed = selected != nil && selected != lobe.key
         ZStack {
             if selected == lobe.key {
-                LobeShape(lobe: lobe, index: index, count: count, progress: progress, wave: wave, outlined: true)
+                LobeShape(lobe: lobe, index: index, count: count, progress: progress, wave: wave, breath: breath, outlined: true)
                     .fill(ink.opacity(0.14))
             }
-            LobeShape(lobe: lobe, index: index, count: count, progress: progress, wave: wave)
+            LobeShape(lobe: lobe, index: index, count: count, progress: progress, wave: wave, breath: breath)
                 .stroke(ink.opacity(dimmed ? 0.25 : 0.85), lineWidth: selected == lobe.key ? 0.9 : 0.6)
         }
     }
@@ -398,7 +449,7 @@ struct LobeLayer: View, Equatable {
     // Compares the lobe's numbers, not its paths, which follow from them.
     nonisolated static func == (a: Self, b: Self) -> Bool {
         a.lobe.key == b.lobe.key && a.lobe.angle == b.lobe.angle && a.lobe.halfWidth == b.lobe.halfWidth && a.lobe.reach == b.lobe.reach
-            && a.index == b.index && a.count == b.count && a.progress == b.progress && a.wave == b.wave && a.selected == b.selected
+            && a.index == b.index && a.count == b.count && a.progress == b.progress && a.wave == b.wave && a.selected == b.selected && a.breath == b.breath
     }
 }
 
@@ -412,10 +463,19 @@ struct SyncPose: Equatable {
 
     func breath(_ index: Int) -> Double { index < breaths.count ? breaths[index] : 1 }
 
+    /// Degrees per second of the steady turn, and of the flick a released pull starts with.
+    static let speed = 4.0
+    static let flickSpeed = 240.0
+    /// The flick's decay time; it is spent after about three of them.
+    static let flickDecay = 0.5
+    static var flickTime: Double { 3 * flickDecay }
+
     /// A full turn in 90 s; each fin swells up to 4% on its own 2.6–3.8 s rhythm, easing in over the first 1.5 s.
-    init(elapsed: TimeInterval, count: Int) {
+    /// With a kick it starts at the flick speed and slows like a wheel to the steady turn, with no jump in angle or speed.
+    init(elapsed: TimeInterval, count: Int, startTurn: Double = 0, kick: Bool = false) {
         let t = max(0, elapsed)
-        turn = t * 4
+        let flick = kick ? (Self.flickSpeed - Self.speed) * Self.flickDecay * (1 - exp(-t / Self.flickDecay)) : 0
+        turn = startTurn + t * Self.speed + flick
         let depth = 0.04 * min(1, t / 1.5)
         breaths = (0..<count).map { i in
             1 + depth * sin(2 * .pi * t / (2.6 + 1.2 * Double((i * 3) % 7) / 6))
@@ -458,9 +518,11 @@ struct LobeShape: Shape {
     var reach: Double
     var progress: Double
     var wave: Double
+    /// Scales the reach only; the fin's base stays on the inner circle.
+    var breath = 1.0
     var outlined = false
 
-    init(lobe: RosetteGeometry.Lobe, index: Int, count: Int, progress: Double, wave: Double, outlined: Bool = false) {
+    init(lobe: RosetteGeometry.Lobe, index: Int, count: Int, progress: Double, wave: Double, breath: Double = 1, outlined: Bool = false) {
         self.lobe = lobe
         self.index = index
         self.count = count
@@ -469,6 +531,7 @@ struct LobeShape: Shape {
         reach = lobe.reach
         self.progress = progress
         self.wave = wave
+        self.breath = breath
         self.outlined = outlined
     }
 
@@ -494,10 +557,10 @@ struct LobeShape: Shape {
     func path(in rect: CGRect) -> Path {
         let g = growth
         let unit: Path
-        if g == 1, angle == lobe.angle, halfWidth == lobe.halfWidth, reach == lobe.reach, wave == wave.rounded(.down) {
+        if g == 1, breath == 1, angle == lobe.angle, halfWidth == lobe.halfWidth, reach == lobe.reach, wave == wave.rounded(.down) {
             unit = outlined ? lobe.outline : lobe.lines
         } else {
-            let r = RosetteGeometry.base + (reach - RosetteGeometry.base) * g
+            let r = RosetteGeometry.base + (reach * breath - RosetteGeometry.base) * g
             unit = outlined
                 ? RosetteGeometry.outline(angle: angle, halfWidth: halfWidth, reach: r)
                 : RosetteGeometry.lines(angle: angle, halfWidth: halfWidth, reach: r, wave: wave)

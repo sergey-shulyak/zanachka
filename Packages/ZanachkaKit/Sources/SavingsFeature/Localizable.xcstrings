@@ -447,6 +447,40 @@
         }
       }
     },
+    "savings.card.add" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Add card"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Додати картку"
+          }
+        }
+      }
+    },
+    "savings.card.synced" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Synced with monobank"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Синхронізовано з monobank"
+          }
+        }
+      }
+    },
     "savings.cards" : {
       "extractionState" : "manual",
       "localizations" : {

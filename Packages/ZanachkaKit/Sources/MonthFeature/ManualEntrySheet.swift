@@ -4,6 +4,13 @@ import Store
 import SwiftUI
 
 /// A purchase typed by hand; the amount is taken off the chosen holding. `editing` is an existing entry's row.
+extension View {
+    /// The add-expense sheet, attached above the tabs so the accessory opens it from any tab.
+    public func manualEntrySheet(model: MonthModel) -> some View {
+        sheet(isPresented: Bindable(model).entering) { ManualEntrySheet(model: model) }
+    }
+}
+
 struct ManualEntrySheet: View {
     let model: MonthModel
     var editing: MonthOverview.Row?
@@ -18,7 +25,6 @@ struct ManualEntrySheet: View {
     @State private var date = Date()
     @State private var initial: String?
     @State private var addingHolding = false
-    @FocusState private var amountFocused: Bool
     @Environment(\.dismiss) private var dismiss
     @Environment(\.locale) private var locale
     @Environment(\.dynamicTypeSize) private var typeSize
@@ -29,18 +35,8 @@ struct ManualEntrySheet: View {
     var body: some View {
         WalletForm {
             if let holdings {
+                AmountEntry(Text("entry.amount", bundle: #bundle), text: $amount, currency: currency, autofocus: editing == nil)
                 Section {
-                    HStack(spacing: 8) {
-                        Text(verbatim: Money.symbol(currency, locale: locale))
-                            .font(.amount(.title2))
-                            .foregroundStyle(Color.textSecondary)
-                        TextField(text: $amount) { Text("entry.amount", bundle: #bundle) }
-                            .font(.amount(.title2))
-                            .focused($amountFocused)
-                            #if os(iOS)
-                                .keyboardType(.decimalPad)
-                            #endif
-                    }
                     TextField(text: $description) { Text("entry.description", bundle: #bundle) }
                 }
                 WalletSection {
@@ -110,7 +106,6 @@ struct ManualEntrySheet: View {
             }
             holdings = list
             initial = snapshot
-            if editing == nil { amountFocused = true }
         }
         .sheetStack(done == nil)
     }
@@ -181,10 +176,7 @@ struct NewHoldingStep: View {
                     Text("entry.newHolding.currency", bundle: #bundle)
                 }
                 .pickerStyle(navigationLinkAt: typeSize)
-                TextField(text: $amount) { Text("entry.newHolding.amount", bundle: #bundle) }
-                    #if os(iOS)
-                        .keyboardType(.decimalPad)
-                    #endif
+                AmountRow(Text("entry.newHolding.amount", bundle: #bundle), text: $amount, currency: currency)
             } footer: {
                 if failed { Text("save.failed", bundle: #bundle).foregroundStyle(Color.amber) }
             }
@@ -300,13 +292,7 @@ struct CoinAmountStep: View {
 
     var body: some View {
         Form {
-            WalletSection {
-                TextField(text: $amount) { Text("withdrawal.coin.field \(holding.currency)", bundle: #bundle) }
-                    .font(.amount(.title2))
-                    #if os(iOS)
-                        .keyboardType(.decimalPad)
-                    #endif
-            } footer: {
+            AmountEntry(Text("withdrawal.coin.field \(holding.currency)", bundle: #bundle), text: $amount, currency: holding.currency) {
                 if failed {
                     Text("save.failed", bundle: #bundle).foregroundStyle(Color.amber)
                 } else {

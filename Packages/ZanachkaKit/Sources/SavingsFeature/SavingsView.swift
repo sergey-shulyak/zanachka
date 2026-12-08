@@ -6,6 +6,7 @@ import SwiftUI
 public struct SavingsView: View {
     let model: SavingsModel
     @State private var adding = false
+    @State private var addingCard = false
     @State private var addingInvestment = false
     @Environment(\.locale) private var locale
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -62,12 +63,19 @@ public struct SavingsView: View {
                         if o.jars.count > 1 { Text("savings.jars.relative", bundle: #bundle) }
                     }
                 }
-                if !o.cards.isEmpty {
-                    WalletSection {
-                        ForEach(o.cards) { ItemRow(item: $0, symbol: cardSymbol($0.cardType)) }
-                    } header: {
-                        Text("savings.cards", bundle: #bundle)
+                WalletSection {
+                    ForEach(o.cards) { item in
+                        if item.isManualCard {
+                            NavigationLink(value: item.id) { ItemRow(item: item, symbol: "creditcard") }
+                        } else {
+                            ItemRow(item: item, symbol: cardSymbol(item.cardType))
+                        }
                     }
+                    Button { addingCard = true } label: {
+                        Label { Text("savings.card.add", bundle: #bundle) } icon: { Image(systemName: "plus") }
+                    }
+                } header: {
+                    Text("savings.cards", bundle: #bundle)
                 }
                 WalletSection {
                     ForEach(o.holdings) { item in
@@ -113,6 +121,7 @@ public struct SavingsView: View {
         .refreshTitle(.rates)
         .task { await model.refresh(onlyIfStale: true) }
         .sheet(isPresented: $adding) { AddHoldingSheet(model: model) }
+        .sheet(isPresented: $addingCard) { AddHoldingSheet(model: model, kind: "card") }
         .sheet(isPresented: $addingInvestment) { AddInvestmentSheet(model: model) }
     }
 }
@@ -175,7 +184,15 @@ struct ItemRow: View {
                 .accessibilityHidden(true)
             let layout = tall ? AnyLayout(VStackLayout(alignment: .leading, spacing: 2)) : AnyLayout(HStackLayout(spacing: 8))
             layout {
-                Text(item.name).foregroundStyle(Color.ink)
+                HStack(spacing: 4) {
+                    Text(item.name).foregroundStyle(Color.ink)
+                    if item.cardType != nil && !item.isManualCard {
+                        Image(systemName: "arrow.triangle.2.circlepath")
+                            .font(.caption)
+                            .foregroundStyle(Color.textSecondary)
+                            .accessibilityLabel(Text("savings.card.synced", bundle: #bundle))
+                    }
+                }
                 if !tall { Spacer(minLength: 0) }
                 Text(Money(minor: item.minor, currency: item.currency).formatted(locale: locale))
                     .monospacedDigit()

@@ -23,21 +23,24 @@ public struct RootView: View {
     @State private var upcoming = UpcomingModel(store: Self.store, remindsOfDebts: !Self.usesFixtures)
     @State private var savings = SavingsModel(store: Self.store, refreshRates: Self.savingsRates, chosenCards: { SyncChoice.chosenAccountIDs() })
     @State private var search = SearchModel(store: Self.store)
-    @State private var lock = AppLock(isAvailable: !Self.usesFixtures)
+    @State private var lock = AppLock(defaults: Self.lockDefaults, isAvailable: !Self.usesFixtures)
     @State private var showsSettings = false
     @State private var offersFaceID = false
     /// Hides content in the app switcher and until the lock has decided on return.
     @State private var covered = true
     /// The lock screen's tint stays over the content until it fades after unlocking; a tap ends it early.
-    @State private var veiled = false
+    @State private var veiled = true
     /// The content's blur, cleared with the tint; Reduce Motion drops it at once and fades only the tint.
-    @State private var blurred = false
+    @State private var blurred = true
     /// Bumped as the lock screen starts to clear, for the success haptic.
     @State private var unveils = 0
     /// Bumped on lock: rebuilding the content then closes its sheets and leaves it loaded for the unlock.
     @State private var locks = 0
+    static let blurRadius = 14.0
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @AppStorage("zanachka.onboarded") private var onboarded = false
+    @AppStorage(Appearance.lightKey, store: Appearance.defaults) private var lightPalette = Palette.paper
+    @AppStorage(Appearance.darkKey, store: Appearance.defaults) private var darkPalette = Palette.leather
     @AppStorage(AppleIntelligence.settingKey) private var usesAppleIntelligence = false
     @AppStorage(WidgetSnapshot.amountsSettingKey) private var widgetAmounts = false
     @State private var tab = AppTab.overview
@@ -65,8 +68,10 @@ public struct RootView: View {
             } else {
                 // The lock screen is the live content blurred past reading, so unlocking only clears it.
                 content
-                    .id(locks)
-                    .blur(radius: blurred ? 40 : 0, opaque: true)
+                    .id("\(locks)-\(lightPalette.rawValue)-\(darkPalette.rawValue)")
+                    // A see-through blur fades into the paper at the safe area, where an opaque one would end in a hard band.
+                    .background(Color.paper.ignoresSafeArea().id("\(lightPalette.rawValue)-\(darkPalette.rawValue)"))
+                    .blur(radius: blurred ? Self.blurRadius : 0)
                     .allowsHitTesting(!lock.isLocked)
                     .accessibilityHidden(lock.isLocked)
                     .simultaneousGesture(TapGesture().onEnded { endUnveil() }, including: veiled && !lock.isLocked ? .all : .subviews)
@@ -75,21 +80,17 @@ public struct RootView: View {
                 }
             }
         }
-        .overlay {
-            // Opaque and static, so the system snapshot shows nothing; it fades over the lock screen's same mark on return.
-            if covered { LockCover().transition(.opacity) }
-        }
         #if os(iOS)
-            // Sheets and alerts are presented above the overlay, so the cover also gets a window over them.
+            // Sheets and alerts sit above the content, so the same veil also gets a window over them.
             .background { CoverWindow(shown: covered).accessibilityHidden(true) }
         #endif
         .onChange(of: scenePhase, initial: true) { _, phase in
             switch phase {
             case .background:
-                covered = true
+                cover()
                 lock.noteBackground()
             // Our own Face ID prompt also makes the app inactive; the veil already hides the content then.
-            case .inactive: if !lock.isUnlocking { covered = true }
+            case .inactive: if !lock.isUnlocking { cover() }
             case .active:
                 lock.lockIfIdle()
                 withAnimation(Motion.quick) { covered = false }
@@ -162,6 +163,17 @@ public struct RootView: View {
             Button(role: .cancel) {} label: { Text("faceID.offer.decline", bundle: #bundle) }
         } message: {
             Text("faceID.offer.message", bundle: #bundle)
+        }
+    }
+
+    /// The app switcher shows the lock screen's blur; set without animation so the system snapshot already has it.
+    private func cover() {
+        var still = Transaction(animation: nil)
+        still.disablesAnimations = true
+        withTransaction(still) {
+            covered = true
+            veiled = true
+            blurred = true
         }
     }
 
@@ -277,6 +289,11 @@ public struct RootView: View {
             Tab(value: AppTab.search, role: .search) { stack(.search) { SearchView(model: search, month: month) } }
         }
         .tint(Color.accent)
+        .manualEntrySheet(model: month)
+        #if os(iOS)
+            .tabBarMinimizeBehavior(.onScrollDown)
+            .tabViewBottomAccessory { AddExpenseAccessory { month.entering = true } }
+        #endif
         // Here rather than on one tab, so a pull on Upcoming or an entry saved from Search plays them too.
         .sensoryFeedback(.success, trigger: month.entriesSaved)
         .sensoryFeedback(.success, trigger: month.syncsSucceeded)
@@ -295,7 +312,21 @@ public struct RootView: View {
         }
     }
 
-    static let usesFixtures = ProcessInfo.processInfo.arguments.contains("-fixtures")
+    /// Sample data for development only: a release build ignores the argument, so it cannot touch real settings.
+    static let usesFixtures: Bool = {
+        #if DEBUG
+            ProcessInfo.processInfo.arguments.contains("-fixtures")
+        #else
+            false
+        #endif
+    }()
+
+    /// Fixtures keep the Face ID setting in a throwaway suite, never in the real defaults.
+    static var lockDefaults: UserDefaults {
+        guard usesFixtures, let suite = UserDefaults(suiteName: "fixtures") else { return .standard }
+        suite.removePersistentDomain(forName: "fixtures")
+        return suite
+    }
 
     /// nil when the database file cannot be opened or migrated; the app then explains instead of crashing.
     static let opened: Store? = {
@@ -337,8 +368,23 @@ public struct RootView: View {
     }
 
     /// Nil with fixtures. The Keychain is read inside the closure, off the main thread, to avoid a QoS hang.
+    #if DEBUG
+        nonisolated(unsafe) static var fakeLaunched = false
+    #endif
+
     static var sync: MonthModel.Sync? {
-        guard !usesFixtures else { return nil }
+        #if DEBUG
+            // Fixtures have no bank: a short fake sync, so the pull and the spin can be seen. The first call (launch) is skipped.
+            if usesFixtures {
+                return { progress in
+                    guard Self.fakeLaunched else { Self.fakeLaunched = true; return }
+                    progress(SyncProgress(stage: .recent, done: 1, total: 3))
+                    try await Task.sleep(for: .seconds(3))
+                }
+            }
+        #else
+            guard !usesFixtures else { return nil }
+        #endif
         let store = store
         return { progress in
             guard let client = MonobankAPI.once(KeychainTokenStore()) else { return }
@@ -414,10 +460,7 @@ struct LockVeil: View {
             .accessibilityHidden(!lock.isLocked)
             .sensoryFeedback(.warning, trigger: lock.failedAttempts)
             .background {
-                ZStack {
-                    Rectangle().fill(.thinMaterial)
-                    Rectangle().fill(.leather).opacity(0.45)
-                }
+                Rectangle().fill(.leather).opacity(0.25)
                 .opacity(tinted ? 1 : 0)
                 .ignoresSafeArea()
                 .accessibilityHidden(true)
@@ -425,15 +468,7 @@ struct LockVeil: View {
     }
 }
 
-/// The app switcher cover: plain leather with the lock screen's mark in the same place, so lifting it does not jump.
-struct LockCover: View {
-    var body: some View {
-        LockMark(showsButton: false) {}
-            .background(.leather)
-    }
-}
-
-/// The lock symbol, title and Unlock button, centred; the cover keeps the button's space so the mark sits alike.
+/// The lock symbol, title and Unlock button, centred.
 struct LockMark: View {
     let showsButton: Bool
     let unlock: () -> Void
@@ -459,7 +494,7 @@ struct LockMark: View {
 }
 
 #if os(iOS)
-    /// The app switcher cover in a window above sheets and alerts; hidden while the scene is active, so it never takes touches.
+    /// A system blur in a window above sheets and alerts, only while one is presented; the content blurs itself otherwise.
     struct CoverWindow: UIViewRepresentable {
         let shown: Bool
 
@@ -484,10 +519,14 @@ struct LockMark: View {
                 if cover == nil, let scene = window?.windowScene {
                     let cover = UIWindow(windowScene: scene)
                     cover.windowLevel = .alert + 1
-                    cover.rootViewController = UIHostingController(rootView: LockCover())
+                    let controller = UIViewController()
+                    controller.view = UIVisualEffectView(effect: UIBlurEffect(style: .systemThinMaterial))
+                    cover.backgroundColor = .clear
+                    cover.rootViewController = controller
                     self.cover = cover
                 }
                 guard let cover else { return }
+                let shown = shown && window?.rootViewController?.presentedViewController != nil
                 cover.isUserInteractionEnabled = shown
                 if shown {
                     cover.layer.removeAllAnimations()
@@ -496,7 +535,7 @@ struct LockMark: View {
                 } else if !cover.isHidden {
                     // Fades over the lock screen, which places the same mark alike.
                     UIView.animate(Motion.quick) { cover.alpha = 0 } completion: {
-                        if !self.shown { cover.isHidden = true }
+                        if cover.alpha == 0 { cover.isHidden = true }
                     }
                 }
             }
@@ -510,6 +549,31 @@ extension View {
         if hides { hidden().accessibilityHidden(true) } else { self }
     }
 }
+
+#if os(iOS)
+    /// Full label at rest, a bare plus once the tab bar minimizes while scrolling.
+    struct AddExpenseAccessory: View {
+        let action: () -> Void
+        @Environment(\.tabViewBottomAccessoryPlacement) private var placement
+
+        var body: some View {
+            Button(action: action) {
+                Group {
+                    if placement == .inline {
+                        Image(systemName: "plus")
+                    } else {
+                        Label { Text("tab.add", bundle: #bundle) } icon: { Image(systemName: "plus") }
+                    }
+                }
+                // A plain button only hits drawn pixels; the whole capsule should take the tap.
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .contentShape(.rect)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(Text("tab.add", bundle: #bundle))
+        }
+    }
+#endif
 
 enum AppTab: Hashable {
     case overview, upcoming, savings, search

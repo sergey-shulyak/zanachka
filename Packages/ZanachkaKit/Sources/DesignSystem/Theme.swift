@@ -2,7 +2,7 @@ import Domain
 import SwiftUI
 
 extension Color {
-    public static let paper = Color("paper", bundle: .module)
+    public static var paper: Color { .surface(.paper) }
     public static let leaf = Color("leaf", bundle: .module)
     public static let accent = Color("accent", bundle: .module)
     public static let ink = Color("ink", bundle: .module)
@@ -16,7 +16,7 @@ extension Color {
 extension ShapeStyle where Self == LinearGradient {
     /// The wallet's leather behind every page, lighter at the top as on the icon; content sits on paper.
     public static var leather: LinearGradient {
-        LinearGradient(colors: [Color("leather", bundle: .module), Color("leatherDeep", bundle: .module)], startPoint: .top, endPoint: .bottom)
+        LinearGradient(colors: [Color.surface(.leather), Color.surface(.leatherDeep)], startPoint: .top, endPoint: .bottom)
     }
 }
 
@@ -322,5 +322,34 @@ private struct WordFlow: Layout {
         }
         if !line.items.isEmpty { lines.append(line) }
         return lines
+    }
+}
+
+private struct PaperElevation<S: Shape>: ViewModifier {
+    let shape: S
+    let fill: AnyShapeStyle
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.colorSchemeContrast) private var contrast
+
+    func body(content: Content) -> some View {
+        content.background {
+            if scheme == .dark {
+                // Ink is light in dark mode, so a light shadow would glow: lift the paper and edge-light it instead.
+                shape.fill(fill)
+                    .overlay(shape.fill(Color.white.opacity(0.05)))
+                    .overlay(shape.stroke(Color.white.opacity(contrast == .increased ? 0.2 : 0.08), lineWidth: 1)
+                        .mask(LinearGradient(colors: [.white, .clear], startPoint: .top, endPoint: UnitPoint(x: 0.5, y: 0.25))))
+                    .shadow(color: .black.opacity(0.35), radius: 4, y: 2)
+            } else {
+                shape.fill(fill).shadow(color: .black.opacity(0.12), radius: 6, y: 2)
+            }
+        }
+    }
+}
+
+extension View {
+    /// Paper surface lifted off the page: soft shadow in light mode, lighter tone with a top-edge highlight in dark mode.
+    public func paperElevation<S: Shape>(_ shape: S, fill: some ShapeStyle = Color.paper) -> some View {
+        modifier(PaperElevation(shape: shape, fill: AnyShapeStyle(fill)))
     }
 }

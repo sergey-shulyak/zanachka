@@ -124,7 +124,7 @@ public struct OnboardingView: View {
 
     /// The real Month screen on sample rows; its Review cards double as the demo. The bar says so and keeps the next steps in view.
     private var sampleMonth: some View {
-        MonthView(model: sample, adds: false)
+        MonthView(model: sample)
             .safeAreaBar(edge: .bottom) {
                 VStack(spacing: 12) {
                     Label { Text("onboarding.sample.note", bundle: #bundle) } icon: { Image(systemName: "info.circle") }

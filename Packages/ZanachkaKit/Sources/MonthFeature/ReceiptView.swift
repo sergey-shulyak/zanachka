@@ -230,9 +230,7 @@ struct ReceiptView: View {
         .padding(.horizontal, 20)
         .padding(.vertical, 28)
         .frame(maxWidth: 420)
-        .background {
-            TornEdge().fill(Color.paper).shadow(color: Color.ink.opacity(0.12), radius: 6, y: 2)
-        }
+        .paperElevation(TornEdge())
         .accessibilityElement(children: .combine)
     }
 

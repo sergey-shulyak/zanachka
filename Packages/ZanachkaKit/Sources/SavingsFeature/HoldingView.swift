@@ -242,13 +242,7 @@ struct AmountSheet: View {
     var body: some View {
         NavigationStack {
             Form {
-                LabeledContent(currency) {
-                    TextField(text: $text) { Text("holding.amount", bundle: #bundle) }
-                        .multilineTextAlignment(.trailing)
-                        #if os(iOS)
-                            .keyboardType(.decimalPad)
-                        #endif
-                }
+                AmountEntry(Text("holding.amount", bundle: #bundle), text: $text, currency: currency)
                 if failed { Text("save.failed", bundle: #bundle).foregroundStyle(Color.amber) }
             }
             .navigationTitle(title)
@@ -272,6 +266,7 @@ struct AmountSheet: View {
 
 struct AddHoldingSheet: View {
     let model: SavingsModel
+    var kind = "cash"
     @State private var name = ""
     @State private var currency = "UAH"
     @State private var amount = ""
@@ -290,13 +285,10 @@ struct AddHoldingSheet: View {
                     Text("holding.currency", bundle: #bundle)
                 }
                 .pickerStyle(navigationLinkAt: typeSize)
-                TextField(text: $amount) { Text("holding.amount", bundle: #bundle) }
-                    #if os(iOS)
-                        .keyboardType(.decimalPad)
-                    #endif
+                AmountRow(Text("holding.amount", bundle: #bundle), text: $amount, currency: currency)
                 if failed { Text("save.failed", bundle: #bundle).foregroundStyle(Color.amber) }
             }
-            .navigationTitle(Text("savings.holding.add", bundle: #bundle))
+            .navigationTitle(Text(kind == "card" ? "savings.card.add" : "savings.holding.add", bundle: #bundle))
             .inlineTitleAtAccessibilitySizes()
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
@@ -307,7 +299,7 @@ struct AddHoldingSheet: View {
                         let minor = Money.parse(amount, currency: currency, locale: locale) ?? 0
                         let trimmed = name.trimmingCharacters(in: .whitespaces)
                         Task {
-                            if await model.addHolding(name: trimmed, currency: currency, amountMinor: minor) { dismiss() } else { failed = true }
+                            if await model.addHolding(name: trimmed, currency: currency, amountMinor: minor, kind: kind) { dismiss() } else { failed = true }
                         }
                     }
                     .disabled(name.trimmingCharacters(in: .whitespaces).isEmpty)

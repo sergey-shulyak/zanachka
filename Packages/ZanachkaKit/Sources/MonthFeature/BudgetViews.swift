@@ -41,8 +41,8 @@ struct BudgetSection: View {
     /// nil is the budget for all spending.
     let key: String?
     let use: BudgetUse?
-    let model: MonthModel
-    @State private var editing = false
+    /// The page owns the sheet: this section can be rebuilt while it is open.
+    @Binding var editing: Bool
 
     var body: some View {
         WalletSection {
@@ -59,7 +59,6 @@ struct BudgetSection: View {
         } header: {
             Text("budget.title", bundle: #bundle)
         }
-        .sheet(isPresented: $editing) { BudgetSheet(key: key, current: use?.budgetMinor, model: model) }
     }
 }
 
@@ -78,13 +77,7 @@ struct BudgetSheet: View {
     var body: some View {
         NavigationStack {
             Form {
-                WalletSection {
-                    TextField(text: $amount) { Text("budget.amount", bundle: #bundle) }
-                        .font(.amount(.title2))
-                        #if os(iOS)
-                            .keyboardType(.decimalPad)
-                        #endif
-                } header: {
+                AmountEntry(Text("budget.amount", bundle: #bundle), text: $amount, currency: "UAH") {
                     if let key { Text(CategoryStyle.name(key)) } else { Text("budget.total.name", bundle: #bundle) }
                 } footer: {
                     VStack(alignment: .leading, spacing: 4) {

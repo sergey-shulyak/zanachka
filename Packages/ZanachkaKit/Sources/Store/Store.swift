@@ -183,8 +183,8 @@ public struct Store: Sendable {
     // MARK: Holdings and manual entries
 
     @discardableResult
-    public func addHolding(name: String, currency: String, amountMinor: Int, at date: Date = Date()) throws -> Holding {
-        let h = Holding(id: UUID().uuidString, name: name, currency: currency, createdAt: date)
+    public func addHolding(name: String, currency: String, amountMinor: Int, kind: String = "cash", at date: Date = Date()) throws -> Holding {
+        let h = Holding(id: UUID().uuidString, name: name, currency: currency, createdAt: date, kind: kind)
         try database.write { db in
             try Holding.insert { h }.execute(db)
             try HoldingValue.insert { HoldingValue(id: UUID().uuidString, holdingID: h.id, amountMinor: amountMinor, recordedAt: date) }.execute(db)

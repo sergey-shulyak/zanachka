@@ -141,7 +141,7 @@ struct IncomeSheet: View {
     @State private var rate = RateState.loading
     @State private var failed = false
     @State private var added = 0
-    @FocusState private var amountFocused: Bool
+    @State private var refocus = 0
     @AppStorage("zanachka.taxIncomeCurrency") private var lastCurrency = "USD"
     @Environment(\.dismiss) private var dismiss
     @Environment(\.locale) private var locale
@@ -161,26 +161,16 @@ struct IncomeSheet: View {
     var body: some View {
         NavigationStack {
             Form {
+                AmountEntry(Text("taxes.income.amount", bundle: #bundle), text: $amount, currency: currency, autofocus: income == nil, refocus: refocus)
                 WalletSection {
-                    HStack {
-                        TextField(text: $amount) { Text("taxes.income.amount", bundle: #bundle) }
-                            .font(.amount(.title2))
-                            .monospacedDigit()
-                            .fontDesign(.rounded)
-                            .focused($amountFocused)
-                            #if os(iOS)
-                                .keyboardType(.decimalPad)
-                            #endif
-                        Picker(selection: $currency) {
+                    Picker(selection: $currency) {
                             ForEach(Self.currencies + (Self.currencies.contains(currency) ? [] : [currency]), id: \.self) {
                                 Text(verbatim: $0).tag($0)
                             }
                         } label: {
                             Text("taxes.income.currency", bundle: #bundle)
                         }
-                        .labelsHidden()
                         .pickerStyle(.menu)
-                    }
                     DatePicker(selection: $date, in: ...Date(), displayedComponents: .date) {
                         Text("taxes.income.date", bundle: #bundle)
                     }
@@ -205,7 +195,6 @@ struct IncomeSheet: View {
                 }
             }
             .task(id: "\(currency) \(day)") { await lookUpRate() }
-            .onAppear { amountFocused = income == nil }
         }
         .presentationDetents([.medium, .large])
     }
@@ -260,7 +249,7 @@ struct IncomeSheet: View {
             if another {
                 added += 1
                 amount = ""
-                amountFocused = true
+                refocus += 1
             } else {
                 dismiss()
             }

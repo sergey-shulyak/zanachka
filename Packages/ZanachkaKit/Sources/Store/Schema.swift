@@ -120,6 +120,19 @@ public struct Holding: Identifiable, Sendable, Equatable, Codable {
     /// A currency code or a coin, e.g. USD or BTC.
     public var currency = "UAH"
     public var createdAt = Date(timeIntervalSince1970: 0)
+    /// cash or card.
+    public var kind = "cash"
+}
+
+extension Holding {
+    /// Exports from before cards have no kind; they were all cash.
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.init(
+            id: try c.decode(String.self, forKey: .id), name: try c.decode(String.self, forKey: .name),
+            currency: try c.decode(String.self, forKey: .currency), createdAt: try c.decode(Date.self, forKey: .createdAt),
+            kind: try c.decodeIfPresent(String.self, forKey: .kind) ?? "cash")
+    }
 }
 
 @Table
@@ -717,6 +730,11 @@ package func migrate(_ database: any DatabaseWriter, upTo version: String? = nil
                 BEGIN UPDATE "changeCounter" SET "value" = "value" + 1; END
                 """)
         }
+    }
+    migrator.registerMigration("v16") { db in
+        try db.execute(sql: """
+            ALTER TABLE "holdings" ADD COLUMN "kind" TEXT NOT NULL ON CONFLICT REPLACE DEFAULT 'cash'
+            """)
     }
     if let version { try migrator.migrate(database, upTo: version) } else { try migrator.migrate(database) }
 }

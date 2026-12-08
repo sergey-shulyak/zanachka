@@ -12,6 +12,8 @@ public struct SavingsOverview: Sendable, Equatable {
         /// monobank's card type, e.g. fop; nil for jars, holdings and other banks.
         public var cardType: String?
         public var investmentKind: InvestmentKind? = nil
+        /// A card typed by hand; it opens the holding page.
+        public var isManualCard = false
     }
 
     /// In UAH at the NBU rate; amounts without a rate (coins, rates not loaded) are listed but not added.
@@ -54,11 +56,14 @@ extension Store {
     public func savingsOverview(at date: Date = Date(), cards chosen: Set<String>? = nil) throws -> SavingsOverview {
         let accounts = try accounts()
         // One read for every holding, so the pool is waited on once.
-        let held = try database.read { db in
+        let allHeld = try database.read { db in
             try Holding.order(by: \.createdAt).fetchAll(db).map {
-                SavingsOverview.Item(id: $0.id, name: $0.name, minor: try Self.balance(of: $0.id, at: date, in: db), currency: $0.currency, cardType: nil)
+                SavingsOverview.Item(
+                    id: $0.id, name: $0.name, minor: try Self.balance(of: $0.id, at: date, in: db), currency: $0.currency, cardType: nil,
+                    isManualCard: $0.kind == "card")
             }
         }
+        let held = allHeld.filter { !$0.isManualCard }
         let invested = try database.read { db in
             try Investment.order(by: \.createdAt).fetchAll(db).map {
                 SavingsOverview.Item(
@@ -75,7 +80,7 @@ extension Store {
                 i.cardType = a.title
             }
             return i
-        }
+        } + allHeld.filter(\.isManualCard)
         let jars = accounts.filter { $0.kind == "jar" }.map(item)
         let converted = try (cards + jars + held).map { try uahMinor($0.minor, currency: $0.currency, at: date) }
         let investedUAH = try invested.map { try uahMinor($0.minor, currency: $0.currency, at: date) }

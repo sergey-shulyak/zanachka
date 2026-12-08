@@ -1,7 +1,7 @@
 import Domain
 import SwiftUI
 
-/// A postage stamp for one category: perforated edge, symbol, name and optional amount.
+/// A round ink stamp for one category: tinted disc, thin ring, symbol and name inside, optional amount below.
 public struct CategoryStamp: View {
     let key: String
     let amount: Money?
@@ -14,79 +14,39 @@ public struct CategoryStamp: View {
     @Environment(\.locale) private var locale
 
     public var body: some View {
+        let tint = CategoryStyle.ink(key)
         VStack(spacing: 6) {
-            Image(systemName: CategoryStyle.symbol(key))
-                .font(.title2)
-                .foregroundStyle(CategoryStyle.ink(key))
-                .frame(maxWidth: .infinity, minHeight: 44)
-                .background(CategoryStyle.ink(key).opacity(0.12), in: .rect(cornerRadius: 10))
-            let name = CategoryStyle.name(key)
-            // Text breaks a single long word mid-word, so one-word names stay on one line and shrink;
-            // the hidden two lines keep every stamp the same height.
             ZStack {
-                Text(verbatim: " \n ").hidden().accessibilityHidden(true)
-                Text(name)
-                    .lineLimit(name.contains(" ") ? 2 : 1)
-                    .minimumScaleFactor(0.7)
+                Circle().fill(tint.opacity(0.12))
+                Circle().strokeBorder(tint, lineWidth: 1.2)
+                Circle().inset(by: 5).strokeBorder(tint.opacity(0.35), lineWidth: 0.6)
+                VStack(spacing: 4) {
+                    Image(systemName: CategoryStyle.symbol(key))
+                        .font(.title2)
+                        .foregroundStyle(tint)
+                    // One line scaled to fit the disc; a single long word never breaks mid-word.
+                    Text(CategoryStyle.name(key))
+                        .font(.caption.weight(.semibold))
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.5)
+                        .foregroundStyle(Color.ink)
+                }
+                .padding(.horizontal, 14)
             }
-            .font(.caption.weight(.medium))
-            .multilineTextAlignment(.center)
+            .aspectRatio(1, contentMode: .fit)
+            .frame(minWidth: 80)
             if let amount {
                 Text(amount.formatted(locale: locale))
                     .font(.amount(.subheadline))
                     .monospacedDigit()
                     .fontDesign(.rounded)
+                    .foregroundStyle(Color.ink)
                     // Large amounts shrink instead of wrapping, so every stamp keeps one height.
                     .lineLimit(1)
                     .minimumScaleFactor(0.6)
             }
         }
-        .foregroundStyle(Color.ink)
-        .padding(13)
-        .frame(minWidth: 96)
-        .overlay { StampEdge().inset(by: 6).stroke(Color.accent.opacity(0.3), lineWidth: 0.6) }
-        .background {
-            StampEdge().fill(.background).shadow(color: .black.opacity(0.12), radius: 6, y: 3)
-        }
         .accessibilityElement(children: .combine)
-    }
-}
-
-/// A rectangle with half-circle perforations cut along every edge.
-public struct StampEdge: InsettableShape {
-    var inset: CGFloat = 0
-    var hole: CGFloat = 3
-
-    public init() {}
-
-    public func inset(by amount: CGFloat) -> StampEdge {
-        var s = self
-        s.inset += amount
-        return s
-    }
-
-    public func path(in rect: CGRect) -> Path {
-        let r = rect.insetBy(dx: inset, dy: inset)
-        guard inset == 0 else { return Path(r) }
-        var p = Path()
-        let corners = [CGPoint(x: r.minX, y: r.minY), CGPoint(x: r.maxX, y: r.minY), CGPoint(x: r.maxX, y: r.maxY), CGPoint(x: r.minX, y: r.maxY)]
-        p.move(to: corners[0])
-        for i in 0..<4 {
-            let a = corners[i], b = corners[(i + 1) % 4]
-            let length = hypot(b.x - a.x, b.y - a.y)
-            let count = max(1, Int(length / (hole * 3.5)))
-            let step = length / CGFloat(count)
-            let dx = (b.x - a.x) / length, dy = (b.y - a.y) / length
-            let angle = atan2(dy, dx)
-            for j in 0..<count {
-                let c = CGPoint(x: a.x + dx * step * (CGFloat(j) + 0.5), y: a.y + dy * step * (CGFloat(j) + 0.5))
-                p.addLine(to: CGPoint(x: c.x - dx * hole, y: c.y - dy * hole))
-                p.addArc(center: c, radius: hole, startAngle: .radians(angle + .pi), endAngle: .radians(angle), clockwise: true)
-            }
-            p.addLine(to: b)
-        }
-        p.closeSubpath()
-        return p
     }
 }
 

@@ -198,11 +198,7 @@ struct RecurringEditor: View {
                     // The name is what groups the bank's payments, so it stays once the payment exists.
                     TextField(text: $name) { Text("upcoming.editor.name", bundle: #bundle) }
                         .disabled(editing != nil)
-                    TextField(text: $amount) { Text("upcoming.editor.amount", bundle: #bundle) }
-                        .font(.amount(.title2))
-                        #if os(iOS)
-                            .keyboardType(.decimalPad)
-                        #endif
+                    AmountRow(Text("upcoming.editor.amount", bundle: #bundle), text: $amount, currency: "UAH")
                     Picker(selection: $day) {
                         ForEach(1...31, id: \.self) { Text($0, format: .number).tag($0) }
                     } label: {

@@ -289,15 +289,7 @@ struct RatesSheet: View {
     }
 
     func field(_ key: String, _ text: Binding<String>) -> some View {
-        LabeledContent {
-            TextField(text: text) { Text(LocalizedStringKey(key), bundle: #bundle) }
-                .multilineTextAlignment(.trailing)
-                #if os(iOS)
-                    .keyboardType(.decimalPad)
-                #endif
-        } label: {
-            Text(LocalizedStringKey(key), bundle: #bundle)
-        }
+        AmountRow(Text(LocalizedStringKey(key), bundle: #bundle), text: text, currency: nil)
     }
 }
 
