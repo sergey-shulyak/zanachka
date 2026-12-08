@@ -25,6 +25,8 @@ public struct MonthView: View {
     @State private var pull: CGFloat = 0
     /// Released past the trigger: the wind-up holds and the growth follows the bounce until the spin takes over.
     @State private var launched = false
+    /// A finger is on the list: only then does overscroll count as a pull, not the bounce of a fling to the top.
+    @State private var dragging = false
     @Environment(\.scenePhase) private var scenePhase
     /// False on the onboarding sample, where nothing is added.
 
@@ -38,7 +40,7 @@ public struct MonthView: View {
                 WalletSection {
                     MonthHeader(
                         months: model.pageMonths, shown: model.month, pages: model.pages, page: $page, selection: $lobe,
-                        width: listWidth, bleed: sectionMargin, drawnMonth: drawnMonth, sync: rosetteSync,
+                        width: listWidth, drawnMonth: drawnMonth, sync: rosetteSync,
                         syncProgress: model.syncProgress,
                         pull: canPull || launched ? pull : 0, launched: launched, onPull: canPull ? { Task { await model.pullToSync() } } : nil,
                         onDraw: { drawnMonth = $0 },
@@ -197,10 +199,12 @@ public struct MonthView: View {
         }
         .sensoryFeedback(.selection, trigger: model.month)
         .onScrollGeometryChange(for: CGFloat.self) { max(0, -($0.contentOffset.y + $0.contentInsets.top)) } action: { _, new in
-            pull = new
+            let next = dragging || launched ? new : 0
+            if pull != next { pull = next }
         }
         // Letting go past the threshold starts the sync; the rosette's spin takes over from the pull.
         .onScrollPhaseChange { old, new in
+            dragging = new == .interacting
             if old == .interacting, new != .interacting, canPull, pull >= MonthHeader.trigger {
                 launched = true
                 Task {
@@ -282,8 +286,6 @@ struct MonthHeader: View {
     @Binding var selection: String?
     /// The list's full width.
     var width: CGFloat
-    /// How far the row's content sits from the list edge; the pager reaches past it to the screen edges.
-    var bleed: CGFloat = 0
     var drawnMonth: MonthKey?
     var sync: RosetteSync = .none
     /// Set while a sync runs; the centre shows its eased percent instead of the total.
@@ -303,7 +305,7 @@ struct MonthHeader: View {
     @Environment(\.dynamicTypeSize) private var typeSize
 
     /// The narrowest strip a neighbour peeks through, and how far its partial rosette reaches past it.
-    nonisolated static let peek: CGFloat = 21
+    nonisolated static let peek: CGFloat = 28
     nonisolated static let reveal: CGFloat = 10
 
     var side: CGFloat { Self.side(for: width) }
@@ -345,6 +347,8 @@ struct MonthHeader: View {
             .scrollTargetLayout()
         }
         .scrollIndicators(.hidden)
+        // The fin symbols sit just outside the square; clipping to it shaved the top one.
+        .scrollClipDisabled()
         .scrollTargetBehavior(.viewAligned(limitBehavior: .alwaysByOne))
         .scrollPosition(id: $page, anchor: .center)
         .contentMargins(.horizontal, inset, for: .scrollContent)
@@ -361,7 +365,6 @@ struct MonthHeader: View {
             }
         }
         .animation(Motion.quick.unless(reduceMotion), value: shown)
-        .padding(.horizontal, -bleed)
     }
 
     /// The shown month is live; the others are faint, cached drawings that grow in as they slide to the middle.
@@ -396,10 +399,12 @@ struct MonthHeader: View {
         .overlay { names(month) }
     }
 
-    /// The month's name in the strip it peeks through: at its trailing side when it is the previous month, leading when next.
+    /// The month's name at the top of the strip it peeks through, clear of the faint neighbour; trailing for the
+    /// previous month, leading for the next.
     private func names(_ month: MonthKey) -> some View {
         let width = width
-        let name = Text(month.date, format: .dateTime.month(.wide))
+        // Short names fit the strip at full caption size: "Oct", "жовт.".
+        let name = Text(month.date, format: .dateTime.month(.abbreviated))
             .font(.caption2.weight(.medium))
             .foregroundStyle(Color.ink.opacity(0.85))
             .lineLimit(1)
@@ -407,12 +412,12 @@ struct MonthHeader: View {
             .dynamicTypeSize(...DynamicTypeSize.xxLarge)
             .frame(width: max(0, inset + Self.reveal - 4))
         return ZStack {
-            name.frame(maxWidth: .infinity, alignment: .trailing)
+            name.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
                 .visualEffect { content, proxy in
                     let v = Self.position(proxy.frame(in: .scrollView(axis: .horizontal)), width: width)
                     return content.opacity(min(1, max(0, -2 * v - 1))).offset(x: -v * Self.reveal)
                 }
-            name.frame(maxWidth: .infinity, alignment: .leading)
+            name.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                 .visualEffect { content, proxy in
                     let v = Self.position(proxy.frame(in: .scrollView(axis: .horizontal)), width: width)
                     return content.opacity(min(1, max(0, 2 * v - 1))).offset(x: -v * Self.reveal)
@@ -716,7 +721,7 @@ public struct DayRow: View {
     List {
         MonthHeader(
             months: [month.shifted(-1), month], shown: month, pages: [month: page], page: .constant(month), selection: $lobe,
-            width: 402, bleed: 20, sync: .turning, syncProgress: SyncProgress(stage: .recent, overallDone: 2, overallTotal: 5))
+            width: 402, sync: .turning, syncProgress: SyncProgress(stage: .recent, overallDone: 2, overallTotal: 5))
     }
 }
 
