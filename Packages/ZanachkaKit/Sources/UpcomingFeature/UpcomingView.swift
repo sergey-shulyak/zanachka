@@ -30,6 +30,13 @@ public final class UpcomingModel {
         self.remindsOfDebts = remindsOfDebts
     }
 
+    /// Reloads when the database changes, including rows iCloud brings in; ends with the view.
+    func followChanges() async {
+        do {
+            for try await _ in store.changes().dropFirst() { await reload() }
+        } catch {}
+    }
+
     public func reload() async {
         let calendar = calendar
         let result = try? await store.perform { try $0.upcoming(MonthKey(Date(), calendar: calendar), calendar: calendar) }
@@ -279,6 +286,7 @@ public struct UpcomingView: View {
         .sheet(isPresented: $adding) { RecurringEditor(model: model, editing: nil) }
         // Also when a sync starts and ends, so a pull here shows what it brought.
         .task(id: sync?.syncProgress == nil) { await model.reload() }
+        .task { await model.followChanges() }
     }
 
     var addButton: some View {

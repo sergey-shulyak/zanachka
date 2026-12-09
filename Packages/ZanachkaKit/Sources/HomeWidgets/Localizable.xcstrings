@@ -41,13 +41,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Open Zanachka to sync"
+            "value" : "Open Zanachka to update"
           }
         },
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Відкрийте Заначку для синхронізації"
+            "value" : "Відкрийте Заначку, щоб оновити"
           }
         }
       }

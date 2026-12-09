@@ -132,6 +132,18 @@ public struct SyncActivityState: Sendable, Hashable, Codable {
     /// Narrower in landscape, where the Island's compact sides have less room.
     struct CompactRing: View {
         let state: SyncActivityState
+        var body: some View {
+            if #available(iOS 27, *) {
+                LimitedRing(state: state)
+            } else {
+                SyncRing(state: state).frame(width: 18, height: 18)
+            }
+        }
+    }
+
+    @available(iOS 27, *)
+    struct LimitedRing: View {
+        let state: SyncActivityState
         @Environment(\.isDynamicIslandLimitedInWidth) private var limited
 
         var body: some View {

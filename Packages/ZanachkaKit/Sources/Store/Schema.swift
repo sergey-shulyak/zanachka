@@ -149,9 +149,28 @@ public struct ManualEntry: Identifiable, Sendable, Equatable, Codable {
     public var holdingID = ""
     public var occurredAt = Date(timeIntervalSince1970: 0)
     public var description = ""
-    /// Spent, positive; taken off the holding.
+    /// Always positive: spent or sent from the holding, received into it for income, moved to `toHoldingID` for a transfer.
     public var amountMinor = 0
     public var categoryKey: String?
+    /// expense, income or transfer.
+    public var kind = "expense"
+    /// A transfer's destination.
+    public var toHoldingID: String?
+    /// When it was typed, so a backdated entry still counts after a later typed value.
+    public var createdAt: Date?
+}
+
+extension ManualEntry {
+    /// Exports and iCloud rows from before income and transfers have no kind; they were all expenses.
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.init(
+            id: try c.decode(String.self, forKey: .id), holdingID: try c.decode(String.self, forKey: .holdingID),
+            occurredAt: try c.decode(Date.self, forKey: .occurredAt), description: try c.decode(String.self, forKey: .description),
+            amountMinor: try c.decode(Int.self, forKey: .amountMinor), categoryKey: try c.decodeIfPresent(String.self, forKey: .categoryKey),
+            kind: try c.decodeIfPresent(String.self, forKey: .kind) ?? "expense",
+            toHoldingID: try c.decodeIfPresent(String.self, forKey: .toHoldingID), createdAt: try c.decodeIfPresent(Date.self, forKey: .createdAt))
+    }
 }
 
 /// ФОП tax rates for one year; the id is the year, so devices edit the same row.
@@ -749,6 +768,14 @@ package func migrate(_ database: any DatabaseWriter, upTo version: String? = nil
                 BEGIN UPDATE "changeCounter" SET "value" = "value" + 1; END
                 """)
         }
+    }
+    migrator.registerMigration("v18") { db in
+        // Additive, so devices on the older schema keep syncing: a default for the kind, nothing for the rest.
+        try db.execute(sql: """
+            ALTER TABLE "manualEntries" ADD COLUMN "kind" TEXT NOT NULL ON CONFLICT REPLACE DEFAULT 'expense'
+            """)
+        try db.execute(sql: #"ALTER TABLE "manualEntries" ADD COLUMN "toHoldingID" TEXT"#)
+        try db.execute(sql: #"ALTER TABLE "manualEntries" ADD COLUMN "createdAt" TEXT"#)
     }
     if let version { try migrator.migrate(database, upTo: version) } else { try migrator.migrate(database) }
 }

@@ -23,6 +23,8 @@ public struct MonthOverview: Sendable, Equatable {
         public var debtID: String?
         /// The debt a bank row was lent or borrowed as; it then counts as a transfer too.
         public var loanDebtID: String?
+        /// A manual transfer's destination holding.
+        public var toHoldingID: String?
     }
 
     public struct Day: Sendable, Equatable, Identifiable {
@@ -280,12 +282,17 @@ extension Store {
         let currencies = Dictionary(holdings.map { ($0.id, $0.currency) }, uniquingKeysWith: { a, _ in a })
         let entries = manual.map { e in
             let currency = currencies[e.holdingID] ?? "UAH"
+            let kind = Kind(rawValue: e.kind) ?? .expense
+            let signed = kind == .income ? e.amountMinor : -e.amountMinor
+            let source = kind == .transfer
+                ? [holdingNames[e.holdingID], e.toHoldingID.flatMap { holdingNames[$0] }].compactMap { $0 }.joined(separator: " → ")
+                : holdingNames[e.holdingID]
             return Classified(
                 row: .init(
-                    id: e.id, occurredAt: e.occurredAt, description: e.description, amountMinor: -e.amountMinor,
-                    currency: currency, kind: .expense, categoryKey: keys.resolve(e.categoryKey), isManual: true, holdingID: e.holdingID,
-                    source: holdingNames[e.holdingID]),
-                mcc: nil, needsReview: false, uahMinor: book.uah(-e.amountMinor, currency, at: e.occurredAt))
+                    id: e.id, occurredAt: e.occurredAt, description: e.description, amountMinor: signed,
+                    currency: currency, kind: kind, categoryKey: kind == .transfer ? nil : keys.resolve(e.categoryKey), isManual: true,
+                    holdingID: e.holdingID, source: source, toHoldingID: e.toHoldingID),
+                mcc: nil, needsReview: false, uahMinor: book.uah(signed, currency, at: e.occurredAt))
         }
         return (version, classified + entries)
     }

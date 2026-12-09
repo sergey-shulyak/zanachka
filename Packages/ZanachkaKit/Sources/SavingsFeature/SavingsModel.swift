@@ -31,6 +31,13 @@ public final class SavingsModel {
         await reload()
     }
 
+    /// Reloads when the database changes, including rows iCloud brings in; ends with the view.
+    func followChanges() async {
+        do {
+            for try await _ in store.changes().dropFirst() { await reload() }
+        } catch {}
+    }
+
     public func reload() async {
         let cards = chosenCards()
         let result = try? await store.perform { try $0.savingsOverview(cards: cards) }

@@ -61,6 +61,7 @@ public func findRecurring(_ rows: [OutRow], month: MonthKey, today: Date, calend
     var groups: [String: [OutRow]] = [:]
     for r in rows {
         let key = Recurring.key(r.description)
+        if key.isEmpty { continue }
         if groups[key] == nil { order.append(key) }
         groups[key, default: []].append(r)
     }

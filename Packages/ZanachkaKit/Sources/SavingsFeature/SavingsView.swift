@@ -120,6 +120,7 @@ public struct SavingsView: View {
         .refreshable { await model.refresh() }
         .refreshTitle(.rates)
         .task { await model.refresh(onlyIfStale: true) }
+        .task { await model.followChanges() }
         .sheet(isPresented: $adding) { AddHoldingSheet(model: model) }
         .sheet(isPresented: $addingCard) { AddHoldingSheet(model: model, kind: "card") }
         .sheet(isPresented: $addingInvestment) { AddInvestmentSheet(model: model) }

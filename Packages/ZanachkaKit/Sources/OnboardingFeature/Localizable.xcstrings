@@ -398,13 +398,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Zanachka shows where your money went, what is coming up and how much you have. It reads your monobank cards and never moves money."
+            "value" : "Zanachka shows where your money went, what is coming up and how much you have. Add payments by hand or connect monobank to read your cards; it never moves money."
           }
         },
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Заначка показує, куди пішли гроші, що попереду і скільки у вас є. Вона читає ваші картки monobank і ніколи не переказує гроші."
+            "value" : "Заначка показує, куди пішли гроші, що попереду і скільки у вас є. Додавайте платежі вручну або підключіть monobank, щоб читати картки; вона ніколи не переказує гроші."
           }
         }
       }

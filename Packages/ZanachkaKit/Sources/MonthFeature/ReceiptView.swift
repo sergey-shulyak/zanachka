@@ -228,7 +228,7 @@ struct ReceiptView: View {
                 .font(.title)
                 .foregroundStyle(Color.accent)
                 .accessibilityHidden(true)
-            Text(row.description)
+            Text(row.title)
                 .font(.headline)
                 .multilineTextAlignment(.center)
             Text(DayRow.amountText(row, locale: locale))

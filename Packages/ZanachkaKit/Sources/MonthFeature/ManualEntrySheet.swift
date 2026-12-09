@@ -3,7 +3,7 @@ import Domain
 import Store
 import SwiftUI
 
-/// A purchase typed by hand; the amount is taken off the chosen holding. `editing` is an existing entry's row.
+/// An expense, income or transfer typed by hand; it changes the chosen holding's balance. `editing` is an existing entry's row.
 extension View {
     /// The add-expense sheet, attached above the tabs so the accessory opens it from any tab.
     public func manualEntrySheet(model: MonthModel) -> some View {
@@ -18,7 +18,9 @@ struct ManualEntrySheet: View {
     var done: (() -> Void)?
     @State private var holdings: [Holding]?
     @State private var failed = false
+    @State private var kind = Kind.expense
     @State private var holdingID: String?
+    @State private var toHoldingID: String?
     @State private var description = ""
     @State private var amount = ""
     @State private var category: String?
@@ -29,15 +31,42 @@ struct ManualEntrySheet: View {
     @Environment(\.locale) private var locale
     @Environment(\.dynamicTypeSize) private var typeSize
 
+    enum Kind: String, CaseIterable, Identifiable {
+        case expense, income, transfer
+        var id: String { rawValue }
+    }
+
+    /// Coins without a price in hryvnias cannot be counted here.
+    static func isUnpriced(_ currency: String) -> Bool { currency == "BTC" || currency == "ETH" }
+
     /// With no holdings yet the purchase comes out of "Cash ₴", created when it is saved.
     static let newCash = "new-cash"
 
     var body: some View {
         WalletForm {
             if let holdings {
-                AmountEntry(Text("entry.amount", bundle: #bundle), text: $amount, currency: currency, autofocus: editing == nil)
                 Section {
-                    TextField(text: $description) { Text("entry.description", bundle: #bundle) }
+                    Picker(selection: $kind) {
+                        ForEach(Kind.allCases) { k in
+                            switch k {
+                            case .expense: Text("entry.kind.expense", bundle: #bundle).tag(k)
+                            case .income: Text("entry.kind.income", bundle: #bundle).tag(k)
+                            case .transfer: Text("entry.kind.transfer", bundle: #bundle).tag(k)
+                            }
+                        }
+                    } label: {
+                        Text("entry.kind", bundle: #bundle)
+                    }
+                    .pickerStyle(.segmented)
+                    .labelsHidden()
+                    .listRowBackground(Color.clear)
+                    .listRowInsets(EdgeInsets())
+                }
+                AmountEntry(Text("entry.amount", bundle: #bundle), text: $amount, currency: currency, autofocus: editing == nil)
+                if kind != .transfer {
+                    Section {
+                        TextField(text: $description) { Text("entry.description", bundle: #bundle) }
+                    }
                 }
                 WalletSection {
                     Picker(selection: $holdingID) {
@@ -45,22 +74,39 @@ struct ManualEntrySheet: View {
                             Text(verbatim: h.name).tag(Optional(h.id))
                         }
                     } label: {
-                        Text("entry.from", bundle: #bundle)
+                        switch kind {
+                        case .expense: Text("entry.from", bundle: #bundle)
+                        case .income: Text("entry.into", bundle: #bundle)
+                        case .transfer: Text("entry.fromTransfer", bundle: #bundle)
+                        }
                     }
                     .pickerStyle(navigationLinkAt: typeSize)
+                    if kind == .transfer {
+                        Picker(selection: $toHoldingID) {
+                            if toHoldingID == nil { Text("entry.category.choose", bundle: #bundle).tag(String?.none) }
+                            ForEach(destinations(holdings)) { h in
+                                Text(verbatim: h.name).tag(Optional(h.id))
+                            }
+                        } label: {
+                            Text("entry.to", bundle: #bundle)
+                        }
+                        .pickerStyle(navigationLinkAt: typeSize)
+                    }
                     Button { addingHolding = true } label: {
                         Label { Text("entry.newHolding", bundle: #bundle) } icon: { Image(systemName: "plus") }
                     }
                     .tint(Color.accent)
-                    Picker(selection: $category) {
-                        if category == nil { Text("entry.category.choose", bundle: #bundle).tag(String?.none) }
-                        ForEach(CategoryStyle.expenseKeys, id: \.self) { key in
-                            Label(CategoryStyle.name(key), systemImage: CategoryStyle.symbol(key)).tag(Optional(key))
+                    if kind != .transfer {
+                        Picker(selection: $category) {
+                            if category == nil { Text("entry.category.choose", bundle: #bundle).tag(String?.none) }
+                            ForEach(categoryKeys, id: \.self) { key in
+                                Label(CategoryStyle.name(key), systemImage: CategoryStyle.symbol(key)).tag(Optional(key))
+                            }
+                        } label: {
+                            Text("entry.category", bundle: #bundle)
                         }
-                    } label: {
-                        Text("entry.category", bundle: #bundle)
+                        .pickerStyle(navigationLinkAt: typeSize)
                     }
-                    .pickerStyle(navigationLinkAt: typeSize)
                     DatePicker(selection: $date, in: ...Date()) { Text("entry.date", bundle: #bundle) }
                 } footer: {
                     if failed { Text("save.failed", bundle: #bundle).foregroundStyle(Color.amber) }
@@ -79,7 +125,7 @@ struct ManualEntrySheet: View {
             }
             ToolbarItem(placement: .confirmationAction) {
                 Button(role: .confirm) { save() }
-                    .disabled(holdingID == nil || minor == nil || category == nil)
+                    .disabled(!canSave)
             }
         }
         .navigationDestination(isPresented: $addingHolding) {
@@ -93,16 +139,19 @@ struct ManualEntrySheet: View {
             guard holdings == nil else { return }
             let list = await model.holdings()
             if let editing {
+                kind = Kind(rawValue: editing.kind.rawValue) ?? .expense
                 holdingID = editing.holdingID
+                toHoldingID = editing.toHoldingID
                 description = editing.description
-                amount = Money(minor: -editing.amountMinor, currency: editing.currency).decimal.formatted(.number.grouping(.never).locale(locale))
+                amount = Money(minor: abs(editing.amountMinor), currency: editing.currency).decimal.formatted(.number.grouping(.never).locale(locale))
                 category = editing.categoryKey
                 date = editing.occurredAt
             } else {
                 // The last purchase's holding and category; a new user starts in hryvnias with no category picked.
                 let last = await model.lastManualEntry()
-                holdingID = list.first { $0.id == last?.holdingID }?.id ?? list.first { $0.currency == "UAH" }?.id ?? list.first?.id ?? Self.newCash
-                category = last?.categoryKey.flatMap { CategoryStyle.expenseKeys.contains($0) ? $0 : nil }
+                let usable = list.filter { !Self.isUnpriced($0.currency) }
+                holdingID = usable.first { $0.id == last?.holdingID }?.id ?? usable.first { $0.currency == "UAH" }?.id ?? usable.first?.id ?? Self.newCash
+                category = last.flatMap { $0.kind == "expense" ? $0.categoryKey : nil }.flatMap { CategoryStyle.expenseKeys.contains($0) ? $0 : nil }
             }
             holdings = list
             initial = snapshot
@@ -117,9 +166,17 @@ struct ManualEntrySheet: View {
     }
 
     func choices(_ list: [Holding]) -> [Choice] {
-        guard !list.isEmpty else { return [Choice(id: Self.newCash, name: String(localized: "entry.cash", bundle: .module), currency: "UAH")] }
-        return list.map { Choice(id: $0.id, name: $0.name, currency: $0.currency) }
+        let usable = list.filter { !Self.isUnpriced($0.currency) || $0.id == holdingID }
+        guard !usable.isEmpty else { return [Choice(id: Self.newCash, name: String(localized: "entry.cash", bundle: .module), currency: "UAH")] }
+        return usable.map { Choice(id: $0.id, name: $0.name, currency: $0.currency) }
     }
+
+    /// A transfer moves the same amount, so the destination is in the source's currency.
+    func destinations(_ list: [Holding]) -> [Choice] {
+        choices(list).filter { $0.id != holdingID && $0.currency == currency && $0.id != Self.newCash }
+    }
+
+    var categoryKeys: [String] { kind == .income ? BuiltInCategory.income : CategoryStyle.expenseKeys }
 
     var currency: String { holdings.map(choices)?.first { $0.id == holdingID }?.currency ?? "UAH" }
 
@@ -127,14 +184,23 @@ struct ManualEntrySheet: View {
         Money.parse(amount, currency: currency, locale: locale).flatMap { $0 > 0 ? $0 : nil }
     }
 
-    var snapshot: String { [holdingID ?? "", description, amount, category ?? "", "\(date.timeIntervalSince1970)"].joined(separator: "|") }
+    var canSave: Bool {
+        guard holdingID != nil, minor != nil else { return false }
+        return switch kind {
+        case .transfer: holdingID != Self.newCash && toHoldingID != nil && toHoldingID != holdingID
+        default: category != nil
+        }
+    }
+
+    var snapshot: String { [kind.rawValue, holdingID ?? "", toHoldingID ?? "", description, amount, category ?? "", "\(date.timeIntervalSince1970)"].joined(separator: "|") }
 
     var isDirty: Bool { initial.map { $0 != snapshot } ?? false }
 
     func save() {
-        guard let holdingID, let minor, let category else { return }
-        let text = description.trimmingCharacters(in: .whitespaces)
-        let name = text.isEmpty ? CategoryStyle.name(category) : text
+        guard let holdingID, let minor, canSave else { return }
+        let text = kind == .transfer ? "" : description.trimmingCharacters(in: .whitespaces)
+        let key = kind == .transfer ? nil : category
+        let to = kind == .transfer ? toHoldingID : nil
         Task {
             var from = holdingID
             if from == Self.newCash {
@@ -144,9 +210,10 @@ struct ManualEntrySheet: View {
                 from = cash.id
             }
             let saved = if let editing {
-                await model.updateManualEntry(editing.id, from: from, description: name, amountMinor: minor, categoryKey: category, at: date)
+                await model.updateManualEntry(
+                    editing.id, from: from, description: text, amountMinor: minor, categoryKey: key, kind: kind.rawValue, to: to, at: date)
             } else {
-                await model.addManualEntry(from: from, description: name, amountMinor: minor, categoryKey: category, at: date)
+                await model.addManualEntry(from: from, description: text, amountMinor: minor, categoryKey: key, kind: kind.rawValue, to: to, at: date)
             }
             guard saved else { return failed = true }
             if let done { done() } else { dismiss() }
@@ -159,6 +226,7 @@ struct NewHoldingStep: View {
     let model: MonthModel
     let added: (Holding) -> Void
     @State private var name = ""
+    @State private var kind = "cash"
     @State private var currency = "UAH"
     @State private var amount = ""
     @State private var failed = false
@@ -170,8 +238,15 @@ struct NewHoldingStep: View {
         WalletForm {
             WalletSection {
                 TextField(text: $name) { Text("entry.newHolding.name", bundle: #bundle) }
+                Picker(selection: $kind) {
+                    Text("entry.newHolding.kind.cash", bundle: #bundle).tag("cash")
+                    Text("entry.newHolding.kind.card", bundle: #bundle).tag("card")
+                } label: {
+                    Text("entry.newHolding.kind", bundle: #bundle)
+                }
+                .pickerStyle(.segmented)
                 Picker(selection: $currency) {
-                    ForEach(Money.holdingCurrencies, id: \.self) { Text(verbatim: Money.pickerName($0, locale: locale)) }
+                    ForEach(Money.holdingCurrencies.filter { !ManualEntrySheet.isUnpriced($0) }, id: \.self) { Text(verbatim: Money.pickerName($0, locale: locale)) }
                 } label: {
                     Text("entry.newHolding.currency", bundle: #bundle)
                 }
@@ -188,7 +263,7 @@ struct NewHoldingStep: View {
                 Button(role: .confirm) {
                     let minor = Money.parse(amount, currency: currency, locale: locale) ?? 0
                     Task {
-                        guard let h = await model.addHolding(name: trimmed, currency: currency, amountMinor: minor) else { return failed = true }
+                        guard let h = await model.addHolding(name: trimmed, currency: currency, amountMinor: minor, kind: kind) else { return failed = true }
                         added(h)
                         dismiss()
                     }

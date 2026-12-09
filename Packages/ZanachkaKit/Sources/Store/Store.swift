@@ -202,19 +202,28 @@ public struct Store: Sendable {
 
     @discardableResult
     public func addManualEntry(
-        from holdingID: String, description: String, amountMinor: Int, categoryKey: String?, at date: Date = Date()
+        from holdingID: String, description: String, amountMinor: Int, categoryKey: String?, kind: String = "expense",
+        to toHoldingID: String? = nil, at date: Date = Date(), createdAt: Date = Date()
     ) throws -> ManualEntry {
-        let e = ManualEntry(id: UUID().uuidString, holdingID: holdingID, occurredAt: date, description: description, amountMinor: amountMinor, categoryKey: categoryKey)
+        let e = ManualEntry(
+            id: UUID().uuidString, holdingID: holdingID, occurredAt: date, description: description, amountMinor: amountMinor,
+            categoryKey: categoryKey, kind: kind, toHoldingID: toHoldingID, createdAt: createdAt)
         try database.write { db in try ManualEntry.insert { e }.execute(db) }
         return e
     }
 
-    /// Edits a purchase typed by hand; the holding it came from may change too.
+    /// Edits an entry typed by hand; the holding it came from may change too. It keeps the time it was first typed.
     public func updateManualEntry(
-        _ id: String, from holdingID: String, description: String, amountMinor: Int, categoryKey: String?, at date: Date
+        _ id: String, from holdingID: String, description: String, amountMinor: Int, categoryKey: String?, kind: String = "expense",
+        to toHoldingID: String? = nil, at date: Date
     ) throws {
-        let e = ManualEntry(id: id, holdingID: holdingID, occurredAt: date, description: description, amountMinor: amountMinor, categoryKey: categoryKey)
-        try database.write { db in try ManualEntry.upsert { e }.execute(db) }
+        try database.write { db in
+            let created = try ManualEntry.find(id).fetchOne(db)?.createdAt
+            let e = ManualEntry(
+                id: id, holdingID: holdingID, occurredAt: date, description: description, amountMinor: amountMinor,
+                categoryKey: categoryKey, kind: kind, toHoldingID: toHoldingID, createdAt: created)
+            try ManualEntry.upsert { e }.execute(db)
+        }
     }
 
     /// The latest purchase typed by hand; the next one starts from its holding and category.
@@ -236,8 +245,16 @@ public struct Store: Sendable {
             guard let holding = try Holding.find(holdingID).fetchOne(db) else { return 0 }
             let snapshots = try HoldingValue.where { $0.holdingID.eq(holdingID) }.fetchAll(db)
                 .map { HoldingSnapshot(recordedAt: $0.recordedAt, amountMinor: $0.amountMinor) }
-            let spent = try ManualEntry.where { $0.holdingID.eq(holdingID) }.fetchAll(db)
-                .map { HoldingMovement(occurredAt: $0.occurredAt, amountMinor: -$0.amountMinor) }
+            let typed = try ManualEntry.all.fetchAll(db).compactMap { e -> HoldingMovement? in
+                let sign: Int
+                switch (e.holdingID == holdingID, e.toHoldingID == holdingID && e.kind == "transfer", e.kind) {
+                case (true, _, "income"): sign = 1
+                case (true, _, _): sign = -1
+                case (_, true, _): sign = 1
+                default: return nil
+                }
+                return HoldingMovement(occurredAt: e.occurredAt, amountMinor: sign * e.amountMinor, recordedAt: e.createdAt)
+            }
             let marks = Dictionary(
                 Dictionary(grouping: try WithdrawalMark.all.fetchAll(db), by: \.transactionID)
                     .compactMap { Self.current($0.value) }
@@ -248,7 +265,7 @@ public struct Store: Sendable {
                 let amount = marks[t.id]?.amountMinor ?? Self.estimate(t, into: holding.currency, in: db)
                 return amount.map { HoldingMovement(occurredAt: t.occurredAt, amountMinor: $0) }
             }
-            return holdingBalance(snapshots: snapshots, movements: spent + added, at: date)
+            return holdingBalance(snapshots: snapshots, movements: typed + added, at: date)
         }
     }
 

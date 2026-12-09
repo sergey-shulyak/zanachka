@@ -97,4 +97,13 @@ private let facts: MonthFacts = {
         #expect(withdrawalAmount(amountMinor: -50_000, currency: "UAH", opAmountMinor: nil, opCurrency: nil, into: "UAH") == 50_000)
         #expect(withdrawalAmount(amountMinor: -50_000, currency: "UAH", opAmountMinor: nil, opCurrency: nil, into: "EUR") == nil)
     }
+
+    @Test func backdatedMovementTypedAfterTheValueStillCounts() {
+        let value = HoldingSnapshot(recordedAt: Date(timeIntervalSince1970: 1_000), amountMinor: 5_000)
+        let backdated = HoldingMovement(occurredAt: Date(timeIntervalSince1970: 500), amountMinor: -200, recordedAt: Date(timeIntervalSince1970: 1_500))
+        let stale = HoldingMovement(occurredAt: Date(timeIntervalSince1970: 500), amountMinor: -300, recordedAt: Date(timeIntervalSince1970: 600))
+        let untyped = HoldingMovement(occurredAt: Date(timeIntervalSince1970: 500), amountMinor: -400)
+        let now = Date(timeIntervalSince1970: 2_000)
+        #expect(holdingBalance(snapshots: [value], movements: [backdated, stale, untyped], at: now) == 4_800)
+    }
 }

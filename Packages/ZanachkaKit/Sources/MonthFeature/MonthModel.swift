@@ -366,8 +366,8 @@ public final class MonthModel: SyncSource {
     }
 
     /// Added from the purchase sheet; nil when the database refused it.
-    func addHolding(name: String, currency: String, amountMinor: Int) async -> Holding? {
-        try? await store.perform { try $0.addHolding(name: name, currency: currency, amountMinor: amountMinor) }
+    func addHolding(name: String, currency: String, amountMinor: Int, kind: String = "cash") async -> Holding? {
+        try? await store.perform { try $0.addHolding(name: name, currency: currency, amountMinor: amountMinor, kind: kind) }
     }
 
     /// Saves, then reloads; false when the database refused the change.
@@ -384,20 +384,44 @@ public final class MonthModel: SyncSource {
         }
     }
 
-    func addManualEntry(from holdingID: String, description: String, amountMinor: Int, categoryKey: String, at date: Date) async -> Bool {
-        let saved = await write { _ = try $0.addManualEntry(from: holdingID, description: description, amountMinor: amountMinor, categoryKey: categoryKey, at: date) }
-        if saved { entriesSaved += 1 }
+    func addManualEntry(
+        from holdingID: String, description: String, amountMinor: Int, categoryKey: String?, kind: String = "expense",
+        to toHoldingID: String? = nil, at date: Date
+    ) async -> Bool {
+        let saved = await write {
+            _ = try $0.addManualEntry(
+                from: holdingID, description: description, amountMinor: amountMinor, categoryKey: categoryKey, kind: kind,
+                to: toHoldingID, at: date)
+        }
+        if saved { await entrySaved() }
         return saved
     }
 
-    func updateManualEntry(_ id: String, from holdingID: String, description: String, amountMinor: Int, categoryKey: String, at date: Date) async -> Bool {
-        let saved = await write { try $0.updateManualEntry(id, from: holdingID, description: description, amountMinor: amountMinor, categoryKey: categoryKey, at: date) }
-        if saved { entriesSaved += 1 }
+    func updateManualEntry(
+        _ id: String, from holdingID: String, description: String, amountMinor: Int, categoryKey: String?, kind: String = "expense",
+        to toHoldingID: String? = nil, at date: Date
+    ) async -> Bool {
+        let saved = await write {
+            try $0.updateManualEntry(
+                id, from: holdingID, description: description, amountMinor: amountMinor, categoryKey: categoryKey, kind: kind,
+                to: toHoldingID, at: date)
+        }
+        if saved { await entrySaved() }
         return saved
     }
 
     func deleteManualEntry(_ id: String) async {
-        await write { try $0.deleteManualEntry(id) }
+        if await write({ try $0.deleteManualEntry(id) }) { await refreshWidgets() }
+    }
+
+    private func entrySaved() async {
+        entriesSaved += 1
+        await refreshWidgets()
+    }
+
+    /// Without a bank the overview change already refreshes them.
+    private func refreshWidgets() async {
+        if hasBank != false { await synced?() }
     }
 
     /// nil removes the mark: the row counts as spending again.

@@ -130,7 +130,7 @@ extension Store {
         try database.read { db in
             let marks = Dictionary(grouping: try WithdrawalMark.all.fetchAll(db), by: \.transactionID).values.compactMap { Self.current($0) }
             return HoldingUsage(
-                entries: try ManualEntry.where { $0.holdingID.eq(id) }.fetchCount(db),
+                entries: try ManualEntry.where { $0.holdingID.eq(id) || $0.toHoldingID.eq(id) }.fetchCount(db),
                 withdrawals: marks.filter { $0.holdingID == id }.count)
         }
     }
@@ -154,7 +154,7 @@ extension Store {
                     replaces: Self.replacing(Self.heads(rows)), decidedAt: date)
                 try WithdrawalMark.insert { m }.execute(db)
             }
-            try ManualEntry.where { $0.holdingID.eq(id) }.delete().execute(db)
+            try ManualEntry.where { $0.holdingID.eq(id) || $0.toHoldingID.eq(id) }.delete().execute(db)
             try HoldingValue.where { $0.holdingID.eq(id) }.delete().execute(db)
             try Holding.find(id).delete().execute(db)
         }

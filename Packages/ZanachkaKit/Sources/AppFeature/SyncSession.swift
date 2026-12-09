@@ -121,7 +121,11 @@ import SyncActivity
                 let request = BGContinuedProcessingTaskRequest(identifier: identifier, title: title, subtitle: subtitle)
                 request.strategy = .fail
                 do {
-                    try await BGTaskScheduler.shared.submitTaskRequest(request)
+                    if #available(iOS 27, *) {
+                        try await BGTaskScheduler.shared.submitTaskRequest(request)
+                    } else {
+                        try BGTaskScheduler.shared.submit(request)
+                    }
                     SyncSession.log.info("task submitted")
                 } catch {
                     SyncSession.log.error("task submission failed: \((error as NSError).code)")

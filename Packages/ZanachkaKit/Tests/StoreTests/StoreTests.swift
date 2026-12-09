@@ -30,7 +30,7 @@ private func scratchDefaults() -> UserDefaults { UserDefaults(suiteName: UUID().
         let atm = fact("s1", amount: -50_000, at: t0 + 3600)
         try store.save(transactions: [atm])
         try store.markWithdrawal(atm.id, into: cash.id, at: t0 + 3700)
-        try store.addManualEntry(from: cash.id, description: "Market", amountMinor: 30_000, categoryKey: "groceries", at: t0 + 7200)
+        try store.addManualEntry(from: cash.id, description: "Market", amountMinor: 30_000, categoryKey: "groceries", at: t0 + 7200, createdAt: t0 + 7200)
         #expect(try store.balance(of: cash.id, at: t0 + 10_000) == 120_000)
 
         try store.markWithdrawal(atm.id, into: nil, at: t0 + 8000)

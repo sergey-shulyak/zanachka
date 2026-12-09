@@ -15,18 +15,24 @@ public struct HoldingSnapshot: Sendable {
 public struct HoldingMovement: Sendable {
     public var occurredAt: Date
     public var amountMinor: Int
+    /// When it was typed, if known; a backdated entry typed after a value still counts.
+    public var recordedAt: Date?
 
-    public init(occurredAt: Date, amountMinor: Int) {
+    public init(occurredAt: Date, amountMinor: Int, recordedAt: Date? = nil) {
         self.occurredAt = occurredAt
         self.amountMinor = amountMinor
+        self.recordedAt = recordedAt
     }
 }
 
-/// The latest snapshot at or before `date`, carried forward, plus the movements after it.
+/// The latest snapshot at or before `date`, carried forward, plus the movements that happened or were typed after it.
 public func holdingBalance(snapshots: [HoldingSnapshot], movements: [HoldingMovement], at date: Date) -> Int {
     let base = snapshots.filter { $0.recordedAt <= date }.max { $0.recordedAt < $1.recordedAt }
     return movements
-        .filter { m in m.occurredAt <= date && (base.map { m.occurredAt > $0.recordedAt } ?? true) }
+        .filter { m in
+            guard m.occurredAt <= date, let base else { return m.occurredAt <= date }
+            return m.occurredAt > base.recordedAt || (m.recordedAt.map { $0 > base.recordedAt } ?? false)
+        }
         .reduce(base?.amountMinor ?? 0) { $0 + $1.amountMinor }
 }
 

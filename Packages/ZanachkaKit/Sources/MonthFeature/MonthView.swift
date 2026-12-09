@@ -15,7 +15,7 @@ public struct MonthView: View {
     /// The header page under the finger; the month follows it once the page settles.
     @State private var page: MonthKey?
     /// The list's full width, kept here so the header's pages keep their size when its row is rebuilt.
-    @State private var listWidth: CGFloat = 0
+    @State private var rowWidth: CGFloat = 0
     @Namespace private var categories
     /// The list's side margin, read from a card row; full-width sections align to it.
     @State private var sectionMargin = ListMarginReader.margin
@@ -40,17 +40,20 @@ public struct MonthView: View {
                 WalletSection {
                     MonthHeader(
                         months: model.pageMonths, shown: model.month, pages: model.pages, page: $page, selection: $lobe,
-                        width: listWidth, drawnMonth: drawnMonth, sync: rosetteSync,
+                        width: rowWidth, drawnMonth: drawnMonth, sync: rosetteSync,
                         syncProgress: model.syncProgress,
                         pull: canPull || launched ? pull : 0, launched: launched, onPull: canPull ? { Task { await model.pullToSync() } } : nil,
                         onDraw: { drawnMonth = $0 },
                         go: { month in Task { await model.show(month) } },
                         loadOlder: model.canLoadOlder ? { Task { _ = await model.loadOlderMonths() } } : nil
                     )
+                    // The row, not the list: on wide screens the row is narrower, and the pager must centre in it.
+                    .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { rowWidth = $0 }
+                    .listRowBackground(Color.clear)
                 } header: {
                     UpdateNote(
                         synced: model.hasBank == false ? nil : model.lastSynced, progress: model.syncProgress, pull: canPull ? pull : 0,
-                        side: MonthHeader.side(for: listWidth)
+                        side: MonthHeader.side(for: rowWidth)
                     )
                     .padding(.horizontal, sectionMargin)
                     .listRowInsets(EdgeInsets())
@@ -128,6 +131,12 @@ public struct MonthView: View {
                         Text("month.categories", bundle: #bundle)
                     }
                     WalletSection { HistoryChart(history: o.history) } header: { Text("month.history", bundle: #bundle) }
+                } else {
+                    // Budgets, rules and custom categories live behind it, so it stays before any spending.
+                    Section {
+                        NavigationLink(value: CategoriesRoute()) { Text("month.categories", bundle: #bundle) }
+                            .listRowBackground(marginReader)
+                    }
                 }
                 if o.days.isEmpty {
                     Section { EngravedNote { Text(model.hasBank == false ? "month.empty.manual" : "month.empty", bundle: #bundle) } }
@@ -169,7 +178,6 @@ public struct MonthView: View {
                 .accessibilityAddTraits(month == model.month ? .isSelected : [])
             }
         }
-        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { listWidth = $0 }
         .onAppear { onScreen = true }
         .onDisappear { onScreen = false }
         .task { await model.reload() }
@@ -284,7 +292,7 @@ struct MonthHeader: View {
     let pages: [MonthKey: MonthPage]
     @Binding var page: MonthKey?
     @Binding var selection: String?
-    /// The list's full width.
+    /// The header row's width.
     var width: CGFloat
     var drawnMonth: MonthKey?
     var sync: RosetteSync = .none
@@ -352,6 +360,13 @@ struct MonthHeader: View {
         .scrollTargetBehavior(.viewAligned(limitBehavior: .alwaysByOne))
         .scrollPosition(id: $page, anchor: .center)
         .contentMargins(.horizontal, inset, for: .scrollContent)
+        // The margins land a frame after the first scroll, and a new width keeps the old offset; either leaves the
+        // month off-centre, so scroll back to it.
+        .onScrollGeometryChange(for: CGSize.self) { CGSize(width: $0.containerSize.width, height: $0.contentInsets.leading) } action: { old, new in
+            guard old != new, let target = page else { return }
+            page = nil
+            Task { page = target }
+        }
         // Month's content switches once the page comes to rest, not while it slides.
         .onScrollPhaseChange { _, phase in
             if phase == .idle, let page, page != shown { go(page) }
@@ -371,7 +386,7 @@ struct MonthHeader: View {
     private func pageView(_ month: MonthKey) -> some View {
         let geometry = pages[month]?.rosette ?? Self.blank
         let isShown = month == shown
-        let (width, side) = (width, side)
+        let side = side
         return ZStack {
             if isShown {
                 RosetteView(geometry, selection: $selection, drawsIn: drawnMonth != month, sync: sync, pullTurn: pullTurn, onDraw: { onDraw(month) })
@@ -391,7 +406,7 @@ struct MonthHeader: View {
         .frame(width: side, height: side)
         // A neighbour shrinks to 60% and leans in, so part of it shows in the strip at the edge.
         .visualEffect { content, proxy in
-            let v = Self.position(proxy.frame(in: .scrollView(axis: .horizontal)), width: width)
+            let v = Self.position(proxy.frame(in: .scrollView(axis: .horizontal)), visible: side)
             return content
                 .scaleEffect(1 - 0.4 * abs(v))
                 .offset(x: -v * (Self.reveal + 0.2 * side))
@@ -402,7 +417,7 @@ struct MonthHeader: View {
     /// The month's name at the top of the strip it peeks through, clear of the faint neighbour; trailing for the
     /// previous month, leading for the next.
     private func names(_ month: MonthKey) -> some View {
-        let width = width
+        let side = side
         // Short names fit the strip at full caption size: "Oct", "жовт.".
         let name = Text(month.date, format: .dateTime.month(.abbreviated))
             .font(.caption2.weight(.medium))
@@ -414,12 +429,12 @@ struct MonthHeader: View {
         return ZStack {
             name.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
                 .visualEffect { content, proxy in
-                    let v = Self.position(proxy.frame(in: .scrollView(axis: .horizontal)), width: width)
+                    let v = Self.position(proxy.frame(in: .scrollView(axis: .horizontal)), visible: side)
                     return content.opacity(min(1, max(0, -2 * v - 1))).offset(x: -v * Self.reveal)
                 }
             name.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                 .visualEffect { content, proxy in
-                    let v = Self.position(proxy.frame(in: .scrollView(axis: .horizontal)), width: width)
+                    let v = Self.position(proxy.frame(in: .scrollView(axis: .horizontal)), visible: side)
                     return content.opacity(min(1, max(0, 2 * v - 1))).offset(x: -v * Self.reveal)
                 }
         }
@@ -428,9 +443,10 @@ struct MonthHeader: View {
     }
 
     /// A page's place in the pager: 0 in the middle, -1 one page to the left, 1 one to the right.
-    nonisolated static func position(_ frame: CGRect, width: CGFloat) -> CGFloat {
+    /// `visible` is the strip between the content margins, where the scroll view's coordinate space starts.
+    nonisolated static func position(_ frame: CGRect, visible: CGFloat) -> CGFloat {
         guard frame.width > 0 else { return 0 }
-        return min(1, max(-1, (frame.midX - width / 2) / frame.width))
+        return min(1, max(-1, (frame.midX - visible / 2) / frame.width))
     }
 
     private func step(_ delta: Int) {
@@ -609,7 +625,7 @@ public struct DayRow: View {
                 .frame(minWidth: 28)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
-                Text(row.description).foregroundStyle(Color.ink)
+                Text(row.title).foregroundStyle(Color.ink)
                 let details = tall ? AnyLayout(VStackLayout(alignment: .leading, spacing: 2)) : AnyLayout(HStackLayout(spacing: 4))
                 details {
                     if showsDay {
@@ -660,6 +676,7 @@ public struct DayRow: View {
 
     @ViewBuilder var subtitle: some View {
         switch row.kind {
+        case .transfer where row.isManual: Text("row.transfer", bundle: #bundle)
         case .transfer where row.debtID != nil: Text("row.repayment", bundle: #bundle)
         case .transfer where row.loanDebtID != nil: Text("row.loan", bundle: #bundle)
         case .transfer where row.holdingID != nil: Text("row.withdrawal", bundle: #bundle)
@@ -803,5 +820,14 @@ struct UpdateNote: View {
             Text("month.syncing.history \(name) \(percent)", bundle: #bundle)
             Text("month.syncing.history.note", bundle: #bundle)
         }
+    }
+}
+
+extension MonthOverview.Row {
+    /// Entries typed without a description show their category, or "transfer".
+    var title: String {
+        if !description.isEmpty { return description }
+        if kind == .transfer { return String(localized: "entry.kind.transfer", bundle: .module) }
+        return categoryKey.map(CategoryStyle.name) ?? ""
     }
 }

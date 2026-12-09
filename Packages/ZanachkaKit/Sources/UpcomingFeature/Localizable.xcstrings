@@ -806,13 +806,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Debts with a due date show up here."
+            "value" : "Add a payment or a debt with a due date and it shows up here."
           }
         },
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Тут з’являться борги з датою повернення."
+            "value" : "Додайте платіж або борг із датою, і він з’явиться тут."
           }
         }
       }

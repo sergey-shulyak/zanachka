@@ -12,7 +12,7 @@
 Zanachka (Ukrainian for a stash put aside) shows where your money went this month and how much you have put aside, without sending your data anywhere.
 
 [![License: GPL-3.0](https://img.shields.io/badge/license-GPL--3.0-blue.svg)](LICENSE)
-![Platform: iOS 27](https://img.shields.io/badge/platform-iOS%2027-lightgrey.svg)
+![Platform: iOS 26+](https://img.shields.io/badge/platform-iOS%2026%2B-lightgrey.svg)
 ![Swift 6](https://img.shields.io/badge/Swift-6-orange.svg)
 ![Status: TestFlight beta](https://img.shields.io/badge/status-TestFlight%20beta-green.svg)
 
@@ -62,7 +62,7 @@ Zanachka is not affiliated with monobank.
 
 ## Building from source
 
-Requirements: Xcode 27.2 or later, iOS 27 SDK.
+Requirements: Xcode 27.2 or later, iOS 27 SDK; runs on iOS 26 and later.
 
 1. Clone the repo and open `Zanachka.xcodeproj`.
 2. In Signing & Capabilities for the `Zanachka` and `ZanachkaWidgetsExtension` targets, pick your own team and change the bundle id and iCloud container to ones you own.

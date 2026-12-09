@@ -86,8 +86,8 @@ public struct ExportFile: Codable, Sendable, Equatable {
         for r in transactions {
             add(r.accountID, r.occurredAt, r.amountMinor, r.currency, decided[r.id]?.categoryKey ?? frozen?[r.id]?.categoryKey)
         }
-        for e in manualEntries {
-            add(e.holdingID, e.occurredAt, -e.amountMinor, currencies[e.holdingID] ?? "UAH", e.categoryKey)
+        for e in manualEntries where e.kind != "transfer" {
+            add(e.holdingID, e.occurredAt, e.kind == "income" ? e.amountMinor : -e.amountMinor, currencies[e.holdingID] ?? "UAH", e.categoryKey)
         }
         return t
     }
