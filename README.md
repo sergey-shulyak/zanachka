@@ -29,11 +29,14 @@ Zanachka (Ukrainian for a stash put aside) shows where your money went this mont
 ## Features
 
 - **monobank sync** with your personal read-only token, or skip the bank and track by hand
-- **One number for the month**: categories ranked by spending, and a rosette drawn from your month
-- **Review cards** suggest a category; say "Always put X in Y" once and it is remembered
-- **Upcoming**: regular payments, installments and debts on one timeline, with reminders
-- **Savings**: cards, jars, cash, crypto and investments in one number, at NBU rates
+- **One number for the month**: categories ranked by spending, and a rosette drawn from your month; pull the rosette to sync
+- **Add expense** from any tab, right above the tab bar
+- **Review cards** suggest a category; swipe to sort, and say "Always put X in Y" once and it is remembered
+- **Upcoming**: regular payments, installments, ФОП taxes and debts on one timeline, with reminders
+- **Debts**: money you lent or borrowed, in any currency, created straight from a payment
+- **Savings**: synced and manual cards, jars, cash, crypto and investments in one number, at NBU rates
 - **Budgets** per category and for the month
+- **Light and dark palettes**, each picked separately
 - **ФОП taxes** (sole proprietor), optional
 - **Widgets**, a Control Center button and a Live Activity while syncing
 - **Apple Intelligence** insights on supported devices, computed on device only
@@ -51,11 +54,9 @@ Zanachka (Ukrainian for a stash put aside) shows where your money went this mont
 
 See [PRIVACY.md](PRIVACY.md) for the full policy.
 
-## Getting a monobank token
+## Connecting monobank
 
-1. Open [api.monobank.ua](https://api.monobank.ua/) and sign in by scanning the QR code with the monobank app.
-2. Activate your personal token and copy it.
-3. Paste it into Zanachka on the Connect step. The token is read-only: the app can read statements but cannot move money.
+The app walks you through getting your personal monobank token on the Connect step. The token is read-only: the app can read statements but cannot move money.
 
 Zanachka is not affiliated with monobank.
 
