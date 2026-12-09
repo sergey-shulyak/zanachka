@@ -1212,6 +1212,23 @@
         }
       }
     },
+    "taxes.income.delete.action" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Delete Income"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Видалити"
+          }
+        }
+      }
+    },
     "taxes.income.delete.confirm" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1225,6 +1242,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Видалити цей дохід?"
+          }
+        }
+      }
+    },
+    "taxes.payment.delete.action" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Delete Payment"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Видалити"
           }
         }
       }

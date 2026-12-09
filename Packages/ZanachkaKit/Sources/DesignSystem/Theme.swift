@@ -5,6 +5,9 @@ extension Color {
     public static var paper: Color { .surface(.paper) }
     public static let leaf = Color("leaf", bundle: .module)
     public static let accent = Color("accent", bundle: .module)
+    /// Swipe action fill: the light accent in both modes, since the system draws its labels white;
+    /// the dark accent under white measures 2.2:1, this one 6.1:1.
+    public static let actionFill = Color(red: 0x1B / 255, green: 0x70 / 255, blue: 0x43 / 255)
     public static let ink = Color("ink", bundle: .module)
     public static let amber = Color("amber", bundle: .module)
     /// Label on the accent: white on the light accent, dark ink on the light dark-mode accent (white is 2.2:1 there).

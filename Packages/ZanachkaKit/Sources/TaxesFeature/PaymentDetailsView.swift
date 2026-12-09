@@ -70,6 +70,16 @@ struct PaymentDetailsView: View {
             WalletSection {
                 ForEach(payments) { p in
                     PaymentRow(payment: p)
+                        // Anchored to the row so the popover points at it.
+                        .confirmationDialog(
+                            Text("taxes.payment.delete.confirm", bundle: #bundle),
+                            isPresented: Binding(get: { deleting == p.id }, set: { if !$0, deleting == p.id { deleting = nil } }),
+                            titleVisibility: .visible
+                        ) {
+                            Button(role: .destructive) { Task { await model.change { try $0.deleteTaxPayment(p.id) } } } label: {
+                                Text("taxes.payment.delete.action", bundle: #bundle)
+                            }
+                        }
                         .contextMenu {
                             if let txn = p.transactionID { moveMenu(txn, paidAt: p.paidAt) }
                         }
@@ -107,14 +117,6 @@ struct PaymentDetailsView: View {
             RecipientSheet(model: model, type: type, recipient: recipient, rnokpp: d?.rnokpp ?? "")
         }
         .sheet(isPresented: $addingPayment) { PaymentSheet(model: model, quarter: quarter, type: type) }
-        .confirmationDialog(
-            Text("taxes.payment.delete.confirm", bundle: #bundle),
-            isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }), titleVisibility: .visible, presenting: deleting
-        ) { id in
-            Button(role: .destructive) { Task { await model.change { try $0.deleteTaxPayment(id) } } } label: {
-                Text("taxes.payment.delete", bundle: #bundle)
-            }
-        }
     }
 
     /// A FOP card payment can count for the quarter before its date (the default) or its own, when paid ahead.

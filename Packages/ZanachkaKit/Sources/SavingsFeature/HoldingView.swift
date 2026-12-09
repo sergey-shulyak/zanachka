@@ -131,6 +131,18 @@ struct RenameDelete: ViewModifier {
                         Label { Text("savings.more", bundle: #bundle) } icon: { Image(systemName: "ellipsis") }
                     }
                     .disabled(name == nil)
+                    // Anchored to the menu button, which the popover points at.
+                    .confirmationDialog(
+                        Text("savings.delete.confirm \(name ?? "")", bundle: #bundle), isPresented: $deleting, titleVisibility: .visible
+                    ) {
+                        Button(role: .destructive) {
+                            Task { if await delete() { dismiss() } }
+                        } label: {
+                            Text("savings.delete.action", bundle: #bundle)
+                        }
+                    } message: {
+                        Text(verbatim: message)
+                    }
                 }
             }
             .alert(Text("savings.rename", bundle: #bundle), isPresented: $renaming) {
@@ -141,17 +153,6 @@ struct RenameDelete: ViewModifier {
                     Task { _ = await rename(name) }
                 }
                 .disabled(trimmed.isEmpty)
-            }
-            .confirmationDialog(
-                Text("savings.delete.confirm \(name ?? "")", bundle: #bundle), isPresented: $deleting, titleVisibility: .visible
-            ) {
-                Button(role: .destructive) {
-                    Task { if await delete() { dismiss() } }
-                } label: {
-                    Text("savings.delete", bundle: #bundle)
-                }
-            } message: {
-                Text(verbatim: message)
             }
     }
 }

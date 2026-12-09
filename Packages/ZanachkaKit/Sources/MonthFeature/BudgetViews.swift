@@ -95,7 +95,7 @@ struct BudgetSheet: View {
                     Section {
                         Button(role: .destructive) { confirmingRemove = true } label: { Text("budget.remove", bundle: #bundle) }
                             .confirmationDialog(Text("budget.remove.confirm", bundle: #bundle), isPresented: $confirmingRemove, titleVisibility: .visible) {
-                                Button(role: .destructive) { save(nil) } label: { Text("budget.remove", bundle: #bundle) }
+                                Button(role: .destructive) { save(nil) } label: { Text("budget.remove.action", bundle: #bundle) }
                             }
                     }
                 }

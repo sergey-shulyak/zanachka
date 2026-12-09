@@ -515,6 +515,23 @@
         }
       }
     },
+    "savings.delete.action" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Delete Holding"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Видалити"
+          }
+        }
+      }
+    },
     "savings.delete.confirm %@" : {
       "extractionState" : "manual",
       "localizations" : {

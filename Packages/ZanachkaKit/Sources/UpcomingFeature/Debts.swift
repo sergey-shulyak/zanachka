@@ -285,10 +285,21 @@ struct DebtDetailView: View {
                         }
                         .foregroundStyle(Color.ink)
                         .accessibilityElement(children: .combine)
+                        .confirmationDialog(
+                            Text("debts.repayment.delete.confirm", bundle: #bundle),
+                            isPresented: Binding(get: { removing?.id == r.id }, set: { if !$0, removing?.id == r.id { removing = nil } }),
+                            titleVisibility: .visible
+                        ) {
+                            Button(role: .destructive) { Task { await model.deleteRepayment(r.id) } } label: {
+                                Text("debts.repayment.delete.action", bundle: #bundle)
+                            }
+                        } message: {
+                            if r.fromBank { Text("debts.repayment.delete.message", bundle: #bundle) }
+                        }
                         .swipeActions {
                             // No destructive role here: the row stays while the confirmation asks.
                             Button { removing = r } label: {
-                                Label { Text("debts.repayment.remove", bundle: #bundle) } icon: { Image(systemName: "trash") }
+                                Label { Text("debts.repayment.delete", bundle: #bundle) } icon: { Image(systemName: "trash") }
                             }
                             .tint(.red)
                         }
@@ -310,14 +321,6 @@ struct DebtDetailView: View {
         }
         .sheet(isPresented: $editing) { if let item { DebtEditor(model: model, editing: item) } }
         .sheet(isPresented: $repaying) { if let item { RepaymentSheet(model: model, item: item) } }
-        .confirmationDialog(
-            Text("debts.repayment.remove.confirm", bundle: #bundle),
-            isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }), titleVisibility: .visible, presenting: removing
-        ) { r in
-            Button(role: .destructive) { Task { await model.deleteRepayment(r.id) } } label: {
-                Text("debts.repayment.remove", bundle: #bundle)
-            }
-        }
         .onChange(of: item == nil) { _, gone in if gone { dismiss() } }
     }
 
@@ -398,6 +401,19 @@ struct DebtEditor: View {
                 if editing != nil {
                     Section {
                         Button(role: .destructive) { confirmsDelete = true } label: { Text("debts.delete", bundle: #bundle) }
+                            .confirmationDialog(
+                                Text("debts.delete.confirm.title \(editing?.name ?? "")", bundle: #bundle), isPresented: $confirmsDelete,
+                                titleVisibility: .visible
+                            ) {
+                                Button(role: .destructive) {
+                                    guard let editing else { return }
+                                    Task { if await model.deleteDebt(editing.id) { dismiss() } else { failed = true } }
+                                } label: {
+                                    Text("debts.delete.action", bundle: #bundle)
+                                }
+                            } message: {
+                                Text("debts.delete.confirm", bundle: #bundle)
+                            }
                     }
                 }
                 if failed {
@@ -416,16 +432,6 @@ struct DebtEditor: View {
                     Button(role: .confirm) { save() }
                         .disabled(minor == nil || trimmed.isEmpty)
                 }
-            }
-            .confirmationDialog(Text("debts.delete", bundle: #bundle), isPresented: $confirmsDelete, titleVisibility: .visible) {
-                Button(role: .destructive) {
-                    guard let editing else { return }
-                    Task { if await model.deleteDebt(editing.id) { dismiss() } else { failed = true } }
-                } label: {
-                    Text("debts.delete", bundle: #bundle)
-                }
-            } message: {
-                Text("debts.delete.confirm", bundle: #bundle)
             }
             .task {
                 guard initial == nil else { return }

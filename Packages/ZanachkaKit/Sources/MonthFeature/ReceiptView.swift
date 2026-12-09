@@ -46,38 +46,38 @@ struct RowActions: View {
             Button { act(.edit(row)) } label: {
                 Label { Text("month.edit", bundle: #bundle) } icon: { Image(systemName: "pencil") }
             }
-            .swipeTint(Color.accent, swipe)
+            .tint(swipe ? Color.actionFill : Color.accent)
         } else if row.debtID != nil {
             Button { unmark() } label: {
                 Label { Text("month.notRepayment", bundle: #bundle) } icon: { Image(systemName: "arrow.uturn.backward") }
             }
-            .swipeTint(Color.ink, swipe)
+            .tint(swipe ? Color.actionFill : Color.accent)
         } else if row.loanDebtID != nil {
             Button { unmark() } label: {
                 Label { Text("month.notLoan", bundle: #bundle) } icon: { Image(systemName: "arrow.uturn.backward") }
             }
-            .swipeTint(Color.ink, swipe)
+            .tint(swipe ? Color.actionFill : Color.accent)
         } else if row.holdingID != nil {
             Button { unmark() } label: {
                 Label { Text("month.notWithdrawal", bundle: #bundle) } icon: { Image(systemName: "arrow.uturn.backward") }
             }
-            .swipeTint(Color.ink, swipe)
+            .tint(swipe ? Color.actionFill : Color.accent)
         } else {
             Button { act(.recategorize(row)) } label: {
                 Label { Text("month.recategorize", bundle: #bundle) } icon: { Image(systemName: "tag") }
             }
-            .swipeTint(Color.accent, swipe)
+            .tint(swipe ? Color.actionFill : Color.accent)
             if row.amountMinor < 0 {
                 Button { act(.withdraw(row)) } label: {
                     Label { Text("month.withdrawal", bundle: #bundle) } icon: { Image(systemName: "banknote") }
                 }
-                .swipeTint(Color.ink, swipe)
+                .tint(swipe ? Color.actionFill : Color.accent)
             }
             if row.kind == .expense || row.kind == .income {
                 Button { act(.repay(row)) } label: {
                     Label { Text("month.repayment", bundle: #bundle) } icon: { Image(systemName: "person.2") }
                 }
-                .swipeTint(Color.accent.opacity(0.75), swipe)
+                .tint(swipe ? Color.actionFill : Color.accent)
                 // Swipe holds three buttons already; lending lives in the menu, the receipt and VoiceOver.
                 if !swipe {
                     Button { act(.lend(row)) } label: {
@@ -142,7 +142,7 @@ struct ReceiptView: View {
                                     dismiss()
                                 }
                             } label: {
-                                Text("month.delete", bundle: #bundle)
+                                Text("month.delete.action", bundle: #bundle)
                             }
                         }
                         if let rule = ruleCategory {
@@ -311,11 +311,4 @@ struct TornEdge: Shape {
     sampleReceipt()
         .environment(\.locale, Locale(identifier: "uk"))
         .dynamicTypeSize(.accessibility5)
-}
-
-extension View {
-    /// Swipe actions tell themselves apart by colour; stacked on the receipt they share the accent instead.
-    @ViewBuilder func swipeTint(_ color: Color, _ swipe: Bool) -> some View {
-        if swipe { tint(color) } else { self }
-    }
 }

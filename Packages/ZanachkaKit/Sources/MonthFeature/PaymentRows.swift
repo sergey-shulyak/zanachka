@@ -22,10 +22,24 @@ public struct PaymentRow: View {
         Button { action = .receipt(row) } label: { DayRow(row: row, showsDay: showsDay).contentShape(.rect) }
             .buttonStyle(.plain)
             .accessibilityHint(Text("receipt.hint", bundle: #bundle))
+            // Anchored here so the popover points at the row whose action asked.
+            .confirmationDialog(
+                Text("month.delete.confirm", bundle: #bundle), isPresented: confirmingDelete, titleVisibility: .visible
+            ) {
+                Button(role: .destructive) { Task { await model.deleteManualEntry(row.id) } } label: {
+                    Text("month.delete.action", bundle: #bundle)
+                }
+            }
             // A full swipe would take a withdrawal or repayment off at once and change balances.
             .swipeActions(allowsFullSwipe: row.debtID == nil && row.holdingID == nil && row.loanDebtID == nil) { RowActions(row: row, model: model, swipe: true) { action = $0 } }
             .contextMenu { RowActions(row: row, model: model) { action = $0 } }
             .accessibilityActions { RowActions(row: row, model: model) { action = $0 } }
+    }
+
+    var confirmingDelete: Binding<Bool> {
+        Binding(
+            get: { if case .delete(let r) = action { r.id == row.id } else { false } },
+            set: { if !$0, case .delete(let r) = action, r.id == row.id { action = nil } })
     }
 }
 
@@ -46,13 +60,6 @@ struct PaymentActions: ViewModifier {
             .sheet(item: sheet) { shown in
                 RowActionSheet(action: shown, model: model, next: { action = $0 }, picked: { picked += 1 })
             }
-            .confirmationDialog(
-                Text("month.delete.confirm", bundle: #bundle), isPresented: confirming, titleVisibility: .visible, presenting: deleting
-            ) { row in
-                Button(role: .destructive) { Task { await model.deleteManualEntry(row.id) } } label: {
-                    Text("month.delete", bundle: #bundle)
-                }
-            }
             .sensoryFeedback(.selection, trigger: picked)
     }
 
@@ -62,10 +69,6 @@ struct PaymentActions: ViewModifier {
 
     var sheet: Binding<RowAction?> {
         Binding(get: { deleting == nil ? action : nil }, set: { action = $0 })
-    }
-
-    var confirming: Binding<Bool> {
-        Binding(get: { deleting != nil }, set: { if !$0, deleting != nil { action = nil } })
     }
 }
 

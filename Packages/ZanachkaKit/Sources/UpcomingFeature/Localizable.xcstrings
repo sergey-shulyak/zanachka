@@ -103,19 +103,53 @@
         }
       }
     },
+    "debts.delete.action" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Delete Debt"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Видалити борг"
+          }
+        }
+      }
+    },
     "debts.delete.confirm" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Its repayments go too, and bank payments marked as them count as spending or income again."
+            "value" : "Its repayments go too. Bank payments marked as repayments, or the payment this debt was made from, count as spending or income again."
           }
         },
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Повернення теж видаляться, а позначені ними платежі банку знову рахуватимуться як витрати чи доходи."
+            "value" : "Повернення теж видаляться. Платежі банку, позначені як повернення, або платіж, з якого створено борг, знову рахуватимуться як витрати чи доходи."
+          }
+        }
+      }
+    },
+    "debts.delete.confirm.title %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Delete “%@”?"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Видалити «%@»?"
           }
         }
       }
@@ -511,19 +545,70 @@
         }
       }
     },
-    "debts.repayment.remove" : {
+    "debts.repayment.delete" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Remove"
+            "value" : "Delete"
           }
         },
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Видалити"
+          }
+        }
+      }
+    },
+    "debts.repayment.delete.action" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Delete Repayment"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Видалити повернення"
+          }
+        }
+      }
+    },
+    "debts.repayment.delete.confirm" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Delete this repayment?"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Видалити це повернення?"
+          }
+        }
+      }
+    },
+    "debts.repayment.delete.message" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The bank payment counts as spending or income again."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Платіж банку знову рахуватиметься як витрата чи дохід."
           }
         }
       }
@@ -930,23 +1015,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Скасувати"
-          }
-        }
-      }
-    },
-    "debts.repayment.remove.confirm" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Remove this repayment?"
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Видалити це повернення?"
           }
         }
       }

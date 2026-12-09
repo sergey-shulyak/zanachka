@@ -57,6 +57,7 @@ struct CustomCategoriesView: View {
                             .tint(.red)
                     }
                     .accessibilityAction(named: Text("categories.delete", bundle: #bundle)) { deleting = c }
+                    .confirmDelete($deleting, for: c.key) { await model.deleteCategory($0.key) }
                 }
             } footer: {
                 if !categories.isEmpty { Text("categories.footer", bundle: #bundle) }
@@ -96,7 +97,6 @@ struct CustomCategoriesView: View {
                 }
             }
         }
-        .confirmDelete($deleting) { await model.deleteCategory($0.key) }
     }
 }
 
@@ -180,6 +180,10 @@ struct CategoryEditor: View {
                 if let editing, delete != nil {
                     Section {
                         Button(role: .destructive) { deleting = editing } label: { Text("categories.delete", bundle: #bundle) }
+                            .confirmDelete($deleting, for: editing.key) { _ in
+                                await delete?()
+                                dismiss()
+                            }
                     }
                 }
             }
@@ -198,23 +202,20 @@ struct CategoryEditor: View {
                 }
             }
             .onAppear { if editing == nil { nameFocused = true } }
-            .confirmDelete($deleting) { _ in
-                await delete?()
-                dismiss()
-            }
         }
     }
 }
 
 extension View {
-    /// Asks before a user's category goes; its rows move to Other.
-    func confirmDelete(_ category: Binding<CustomCategoryInfo?>, perform: @escaping (CustomCategoryInfo) async -> Void) -> some View {
+    /// Asks before a user's category goes; its rows move to Other. Attach it to the row or button that asks, so the popover anchors there.
+    func confirmDelete(_ category: Binding<CustomCategoryInfo?>, for key: String, perform: @escaping (CustomCategoryInfo) async -> Void) -> some View {
         confirmationDialog(
             Text("categories.delete.confirm \(category.wrappedValue?.name ?? "")", bundle: #bundle),
-            isPresented: Binding(get: { category.wrappedValue != nil }, set: { if !$0 { category.wrappedValue = nil } }),
+            isPresented: Binding(
+                get: { category.wrappedValue?.key == key }, set: { if !$0, category.wrappedValue?.key == key { category.wrappedValue = nil } }),
             titleVisibility: .visible, presenting: category.wrappedValue
         ) { c in
-            Button(role: .destructive) { Task { await perform(c) } } label: { Text("categories.delete", bundle: #bundle) }
+            Button(role: .destructive) { Task { await perform(c) } } label: { Text("categories.delete.action", bundle: #bundle) }
         } message: { _ in
             Text("categories.delete.message", bundle: #bundle)
         }
