@@ -19,11 +19,11 @@ Zanachka (Ukrainian for a stash put aside) shows where your money went this mont
 </div>
 
 <p align="center">
-  <img src="docs/images/overview.png" width="260" alt="Overview: the month's spending as a rosette, with insights">
+  <img src="docs/images/overview-2.png" width="260" alt="Overview: the month's spending as a rosette, with insights">
   &nbsp;
-  <img src="docs/images/upcoming.png" width="260" alt="Upcoming: regular payments, debts and installments">
+  <img src="docs/images/upcoming-2.png" width="260" alt="Upcoming: regular payments, debts and installments">
   &nbsp;
-  <img src="docs/images/savings.png" width="260" alt="Savings: jars, cards and cash in one number">
+  <img src="docs/images/savings-2.png" width="260" alt="Savings: jars, cards and cash in one number">
 </p>
 
 ## Features
