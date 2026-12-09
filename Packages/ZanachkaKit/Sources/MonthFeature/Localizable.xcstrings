@@ -681,6 +681,23 @@
         }
       }
     },
+    "categoryPage.payments" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Payments"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Платежі"
+          }
+        }
+      }
+    },
     "categoryPage.spentIn %@" : {
       "extractionState" : "manual",
       "localizations" : {

@@ -15,20 +15,22 @@ struct CategoryView: View {
     var body: some View {
         WalletList {
             if let detail {
+                // First: the budget, then the months, then the payments.
+                BudgetSection(
+                    key: key,
+                    use: detail.budgetMinor.map { BudgetUse(key: key, spentMinor: detail.history.last?.spentMinor ?? 0, budgetMinor: $0) },
+                    editing: $editingBudget)
                 WalletSection { CategoryChart(detail: detail) } header: { Text("month.history", bundle: #bundle) }
                 if detail.days.isEmpty {
                     Section { EngravedNote { Text("categoryPage.empty", bundle: #bundle) } }
                 } else {
                     // One section with the day in each row: a card per day showed about four payments a screen.
-                    Section {
+                    WalletSection {
                         ForEach(detail.days.flatMap(\.rows)) { PaymentRow(row: $0, model: model, action: $action, showsDay: true) }
+                    } header: {
+                        Text("categoryPage.payments", bundle: #bundle)
                     }
                 }
-                // After the payments: budgets are optional.
-                BudgetSection(
-                    key: key,
-                    use: detail.budgetMinor.map { BudgetUse(key: key, spentMinor: detail.history.last?.spentMinor ?? 0, budgetMinor: $0) },
-                    editing: $editingBudget)
             } else {
                 Section { ProgressView().frame(maxWidth: .infinity) }
             }
