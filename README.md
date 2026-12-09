@@ -7,7 +7,7 @@
 
 # Zanachka
 
-**A private, local-first expense tracker for iPhone, built around monobank.**
+**A private, local-first expense tracker for iPhone.**
 
 Zanachka (Ukrainian for a stash put aside) shows where your money went this month and how much you have put aside, without sending your data anywhere.
 
