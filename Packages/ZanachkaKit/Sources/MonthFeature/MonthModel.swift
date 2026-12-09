@@ -4,6 +4,7 @@ import Foundation
 import Intelligence
 import Observation
 import Store
+import Synchronization
 
 /// Hears about a bank sync, for the Live Activity and background finish; `cancel` stops the sync.
 @MainActor public protocol SyncReporter: AnyObject {
@@ -37,6 +38,8 @@ struct RuleChange: Sendable, Equatable {
 public final class MonthModel: SyncSource {
     public typealias Progress = @Sendable (SyncProgress) -> Void
     public typealias Sync = @Sendable (@escaping Progress) async throws -> Void
+    /// True when the bank had something older to give.
+    public typealias LoadOlder = @Sendable (@escaping Progress) async throws -> Bool
 
     public private(set) var month: MonthKey
     public private(set) var overview: MonthOverview?
@@ -81,13 +84,16 @@ public final class MonthModel: SyncSource {
 
     @ObservationIgnored let store: Store
     @ObservationIgnored let sync: Sync?
-    /// Older months, from Settings; runs like a pull, one sync at a time.
-    @ObservationIgnored let loadOlder: Sync?
+    /// Older months, from a pull on the empty month before the oldest; runs like a pull, one sync at a time.
+    @ObservationIgnored let loadOlder: LoadOlder?
+    /// The bank gave nothing older: no more empty months to pull on. Kept by the host across launches.
+    public private(set) var nothingOlder: Bool
+    @ObservationIgnored public var nothingOlderChanged: (@MainActor (Bool) -> Void)?
     public typealias RefreshRates = @Sendable (_ onlyIfStale: Bool) async -> Void
     @ObservationIgnored let refreshRates: RefreshRates?
     @ObservationIgnored let calendar: Calendar
     /// Owned by the model, so leaving the tab or ending a pull never cancels a sync.
-    @ObservationIgnored private var syncTask: Task<Void, Never>?
+    @ObservationIgnored private var syncTask: Task<Bool, Never>?
     @ObservationIgnored public weak var reporter: (any SyncReporter)?
     /// Runs once a sync ended and the month reloaded, and without a bank whenever the month changed: refreshes the widget snapshot.
     @ObservationIgnored public var synced: (@MainActor () async -> Void)?
@@ -101,12 +107,13 @@ public final class MonthModel: SyncSource {
     @ObservationIgnored private var summary: Task<Void, Never>?
 
     public init(
-        store: Store, sync: Sync? = nil, loadOlder: Sync? = nil, refreshRates: RefreshRates? = nil, intelligence: Intelligence? = nil,
+        store: Store, sync: Sync? = nil, loadOlder: LoadOlder? = nil, nothingOlder: Bool = false, refreshRates: RefreshRates? = nil, intelligence: Intelligence? = nil,
         now: Date = Date(), calendar: Calendar = .current
     ) {
         self.store = store
         self.sync = sync
         self.loadOlder = loadOlder
+        self.nothingOlder = nothingOlder
         self.refreshRates = refreshRates
         self.intelligence = intelligence
         self.hasIntelligence = intelligence != nil
@@ -119,7 +126,9 @@ public final class MonthModel: SyncSource {
     /// The header's months, oldest first: from the oldest with rows, or the shown one, to this month.
     var pageMonths: [MonthKey] {
         let newest = max(currentMonth, month, months.first ?? month)
-        var m = min(months.last ?? month, month)
+        // One empty month before the oldest, to pull on for older payments.
+        let older = pullsOlder && !months.isEmpty ? months.last?.shifted(-1) : nil
+        var m = min(older ?? months.last ?? month, month)
         var all: [MonthKey] = []
         while m <= newest {
             all.append(m)
@@ -129,10 +138,17 @@ public final class MonthModel: SyncSource {
     }
 
     var canLoadOlder: Bool { loadOlder != nil && hasBank != false }
+    private var pullsOlder: Bool { canLoadOlder && !nothingOlder }
+
+    /// The shown month lies before the oldest with payments: a pull there loads it from the bank.
+    var showsOlderMonth: Bool { months.last.map { month < $0 } ?? false }
+    var pullLoadsOlder: Bool { showsOlderMonth && pullsOlder }
 
     /// Set from the Keychain on open and when the bank is connected or removed in Settings.
     public func setBank(_ connected: Bool) {
         guard hasBank != connected else { return }
+        // A newly connected bank may reach further back than the last one.
+        if connected, hasBank == false, nothingOlder { setNothingOlder(false) }
         hasBank = connected
         // Without syncs the widgets follow typed entries instead.
         if !connected { Task { await synced?() } }
@@ -276,18 +292,24 @@ public final class MonthModel: SyncSource {
             await reload()
         }
         if let syncTask {
-            if waitForSync { await syncTask.value }
+            if waitForSync { _ = await syncTask.value }
             return
         }
         guard let sync, hasBank != false else { return }
         if !force, lastSynced != nil { return }
         let task = Task { await runSync(sync) }
         syncTask = task
-        if waitForSync { await task.value }
+        if waitForSync { _ = await task.value }
     }
 
     /// A pull: returns once the sync started, so the pull ends and the status row shows progress.
     public func pullToSync() async {
+        if pullLoadsOlder {
+            // The empty month before the oldest asks for that month from the bank instead.
+            Task { _ = await loadOlderMonths() }
+            await Task.yield()
+            return
+        }
         await refresh(waitForSync: false)
     }
 
@@ -295,14 +317,25 @@ public final class MonthModel: SyncSource {
     /// like a pull. False when it failed.
     public func loadOlderMonths() async -> Bool {
         guard let loadOlder, hasBank != false else { return false }
-        while let running = syncTask { await running.value }
-        let task = Task { await runSync(loadOlder) }
+        while let running = syncTask { _ = await running.value }
+        let found = Mutex(false)
+        let task = Task { await runSync { progress in
+            let any = try await loadOlder(progress)
+            found.withLock { $0 = any }
+        } }
         syncTask = task
-        await task.value
-        return !syncFailed
+        let succeeded = await task.value
+        if succeeded, !found.withLock({ $0 }) { setNothingOlder(true) }
+        return succeeded
     }
 
-    private func runSync(_ sync: Sync) async {
+    private func setNothingOlder(_ value: Bool) {
+        nothingOlder = value
+        nothingOlderChanged?(value)
+    }
+
+    @discardableResult
+    private func runSync(_ sync: Sync) async -> Bool {
         syncProgress = SyncProgress(stage: .starting)
         // Every sync follows a user action: connecting the bank, or a pull.
         reporter?.syncStarted { [weak self] in self?.syncTask?.cancel() }
@@ -334,6 +367,7 @@ public final class MonthModel: SyncSource {
         // Only new bullets earn new words, and only where the user already asked for them.
         if success, let overview, let noted = notes[overview.month], noted.recap != overview.recap { summarize() }
         await synced?()
+        return success
     }
 
     /// Reloads when the database changes, including rows iCloud brings in; ends with the view.

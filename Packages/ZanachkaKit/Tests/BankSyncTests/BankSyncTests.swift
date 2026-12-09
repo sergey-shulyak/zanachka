@@ -28,9 +28,11 @@ private final class FakeBank: MonobankClient {
     let infoCalls = Mutex(0)
     let failures: Mutex<[MonobankError]>
     let perDay: Int
+    let empty: Bool
 
-    init(perDay: Int = 1, failures: [MonobankError] = []) {
+    init(perDay: Int = 1, empty: Bool = false, failures: [MonobankError] = []) {
         self.perDay = perDay
+        self.empty = empty
         self.failures = Mutex(failures)
     }
 
@@ -42,6 +44,7 @@ private final class FakeBank: MonobankClient {
     func statement(account: String, from: Date, to: Date) async throws(MonobankError) -> [StatementItem] {
         if let failure = failures.withLock({ $0.isEmpty ? nil : $0.removeFirst() }) { throw failure }
         calls.withLock { $0.append(Call(from: from, to: to)) }
+        if empty { return [] }
         let step = 86_400 / perDay
         let start = Int(from.timeIntervalSince1970), end = Int(to.timeIntervalSince1970)
         let times = stride(from: end - end % step, through: start, by: -step).filter { $0 >= start && $0 <= end }
@@ -169,6 +172,21 @@ private func monthStart(_ offset: Int) -> Date {
         try await make(bank).loadOlder(months: 2)
         #expect(try store.cursor(for: "fake-acc").oldest == monthStart(4))
         #expect(bank.calls.withLock { $0 }.allSatisfy { $0.to <= monthStart(2) })
+    }
+
+    @Test func loadOlderReportsOneStepPerCardAndSaysWhenNothingIsOlder() async throws {
+        let store = try Store.inMemory()
+        let make = { (bank: FakeBank) in BankSync(client: bank, store: store, calendar: kyiv, now: { now }, sleep: { _ in }) }
+        try await make(FakeBank()).sync()
+        let steps = Mutex<[SyncStep]>([])
+        let found = try await make(FakeBank()).loadOlder { step in steps.withLock { $0.append(step) } }
+        #expect(found)
+        let seen = steps.withLock { $0 }
+        #expect(seen.map(\.overallDone) == [0, 1])
+        #expect(seen.allSatisfy { $0.overallTotal == 1 })
+        #expect(try store.cursor(for: "fake-acc").oldest == monthStart(3))
+        #expect(try await make(FakeBank(empty: true)).loadOlder() == false)
+        #expect(try store.cursor(for: "fake-acc").oldest == monthStart(4))
     }
 
     @Test func mapsForeignOperationsAndHashesIDs() {

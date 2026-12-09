@@ -14,7 +14,7 @@ import Testing
         ])
         try s.setCategory("groceries", for: "1", at: day)
         let cash = try s.addHolding(name: "Cash $", currency: "USD", amountMinor: 50_000, at: day)
-        try s.addManualEntry(from: cash.id, description: "Coffee", amountMinor: 300, categoryKey: "cafes", at: day)
+        try s.addManualEntry(from: cash.id, description: "Coffee", amountMinor: 300, categoryKey: "cafes", at: day, createdAt: day)
         try s.markWithdrawal("2", into: cash.id, at: day)
         return s
     }

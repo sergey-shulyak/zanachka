@@ -105,22 +105,37 @@ public actor BankSync {
         }
     }
 
-    /// Extends every account `months` further back than the oldest month loaded.
-    public func loadOlder(months: Int = 1, only: Set<String>? = nil) async throws {
+    /// Extends every account `months` further back than the oldest month loaded; one progress step per card fetched.
+    /// False when the bank returned nothing older.
+    @discardableResult
+    public func loadOlder(months: Int = 1, only: Set<String>? = nil, progress: (@Sendable (SyncStep) -> Void)? = nil) async throws -> Bool {
         let info = try await paced { () async throws(MonobankError) in try await self.client.clientInfo() }
         let chosen = info.accounts.filter { only?.contains(StableID.account($0.id)) ?? true }
         let cursors = try chosen.map { try store.cursor(for: $0.id) }
-        guard let oldest = cursors.compactMap(\.oldest).min() else { return try await sync(only: only) }
-        let start = MonthKey(oldest, calendar: calendar).shifted(-months).interval(in: calendar).start
-        for (account, cursor) in zip(chosen, cursors) {
-            let from = cursor.oldest ?? now()
-            if from > start { try await fetch(account, from: start, to: from, newestFirst: true) }
+        guard let oldest = cursors.compactMap(\.oldest).min() else {
+            try await sync(only: only, info: info, progress: progress)
+            return true
         }
+        let target = MonthKey(oldest, calendar: calendar).shifted(-months)
+        let start = target.interval(in: calendar).start
+        let pending = zip(chosen, cursors).filter { ($1.oldest ?? now()) > start }
+        var found = false
+        let report = { (done: Int) in
+            progress?(SyncStep(phase: .history(target), done: done, total: pending.count, overallDone: done, overallTotal: pending.count))
+        }
+        if !pending.isEmpty { report(0) }
+        for (i, (account, cursor)) in pending.enumerated() {
+            if try await fetch(account, from: start, to: cursor.oldest ?? now(), newestFirst: true) > 0 { found = true }
+            report(i + 1)
+        }
+        return found
     }
 
     static let recheck: TimeInterval = 10 * 86_400
 
-    private func fetch(_ account: MonobankAccount, from: Date, to: Date, newestFirst: Bool, prune: Bool = false) async throws {
+    @discardableResult
+    private func fetch(_ account: MonobankAccount, from: Date, to: Date, newestFirst: Bool, prune: Bool = false) async throws -> Int {
+        var count = 0
         var windows: [DateInterval] = []
         var end = to
         while end > from {
@@ -139,6 +154,7 @@ public actor BankSync {
                 }
                 let rows = items.map { Self.transaction($0, account: account) }
                 seen.formUnion(rows.map(\.id))
+                count += rows.count
                 try store.save(transactions: rows)
                 guard items.count >= MonobankAPI.pageSize, let last = items.map(\.time).min() else { break }
                 pageEnd = Date(timeIntervalSince1970: TimeInterval(last))
@@ -151,6 +167,7 @@ public actor BankSync {
             cursor.newest = max(cursor.newest ?? window.end, window.end)
             try store.save(cursor: cursor)
         }
+        return count
     }
 
     /// Waits out the bank's limit and retries; any other error ends the run.

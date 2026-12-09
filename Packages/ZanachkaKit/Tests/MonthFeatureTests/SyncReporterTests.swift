@@ -36,7 +36,10 @@ import Testing
                 try await Task.sleep(for: .milliseconds(100))
                 order.withLock { $0.append("sync done") }
             },
-            loadOlder: { _ in order.withLock { $0.append("older") } })
+            loadOlder: { _ in
+                order.withLock { $0.append("older") }
+                return true
+            })
         m.reporter = r
         await m.pullToSync()
         #expect(await m.loadOlderMonths())
@@ -48,6 +51,17 @@ import Testing
         struct Failure: Error {}
         let m = MonthModel(store: try Store.inMemory(), loadOlder: { _ in throw Failure() })
         #expect(await m.loadOlderMonths() == false)
+    }
+
+    @Test func aCancelledLoadOlderIsAFailure() async throws {
+        let r = Recorder()
+        let m = MonthModel(store: try Store.inMemory(), loadOlder: { _ in try await Task.sleep(for: .seconds(10)); return true })
+        m.reporter = r
+        let load = Task { await m.loadOlderMonths() }
+        while r.cancel == nil { await Task.yield() }
+        r.cancel?()
+        #expect(await load.value == false)
+        #expect(r.events.last == "ended false")
     }
 
     @Test func expiryCancelsTheSyncWithoutAFailureNotice() async throws {

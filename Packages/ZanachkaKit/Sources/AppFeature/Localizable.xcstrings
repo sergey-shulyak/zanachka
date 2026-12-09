@@ -347,13 +347,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Add expense"
+            "value" : "Add entry"
           }
         },
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Додати витрату"
+            "value" : "Додати запис"
           }
         }
       }

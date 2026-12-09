@@ -28,6 +28,7 @@ public struct MonthView: View {
     /// A finger is on the list: only then does overscroll count as a pull, not the bounce of a fling to the top.
     @State private var dragging = false
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.locale) private var locale
     /// False on the onboarding sample, where nothing is added.
 
     public init(model: MonthModel) {
@@ -44,8 +45,7 @@ public struct MonthView: View {
                         syncProgress: model.syncProgress,
                         pull: canPull || launched ? pull : 0, launched: launched, onPull: canPull ? { Task { await model.pullToSync() } } : nil,
                         onDraw: { drawnMonth = $0 },
-                        go: { month in Task { await model.show(month) } },
-                        loadOlder: model.canLoadOlder ? { Task { _ = await model.loadOlderMonths() } } : nil
+                        go: { month in Task { await model.show(month) } }
                     )
                     // The row, not the list: on wide screens the row is narrower, and the pager must centre in it.
                     .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { rowWidth = $0 }
@@ -139,7 +139,7 @@ public struct MonthView: View {
                     }
                 }
                 if o.days.isEmpty {
-                    Section { EngravedNote { Text(model.hasBank == false ? "month.empty.manual" : "month.empty", bundle: #bundle) } }
+                    Section { EngravedNote { emptyNote(for: o.month) } }
                 } else {
                     // The latest few; the full day list is one push away.
                     WalletSection {
@@ -230,6 +230,18 @@ public struct MonthView: View {
         Color.paper.overlay(ListMarginReader { sectionMargin = $0 })
     }
 
+    /// Before the oldest month with payments: a pull loads it, or the bank has nothing older.
+    @ViewBuilder private func emptyNote(for month: MonthKey) -> some View {
+        let monthName = month.interval(in: .current).start.formatted(.dateTime.month(.wide).locale(locale))
+        if model.pullLoadsOlder {
+            Text("month.empty.pullOlder \(monthName)", bundle: #bundle)
+        } else if model.showsOlderMonth, model.nothingOlder {
+            Text("month.empty.nothingOlder", bundle: #bundle)
+        } else {
+            Text(model.hasBank == false ? "month.empty.manual" : "month.empty", bundle: #bundle)
+        }
+    }
+
     /// No pull without a bank, or while a sync runs.
     var canPull: Bool { model.hasBank != false && model.syncProgress == nil }
 
@@ -307,7 +319,6 @@ struct MonthHeader: View {
     var onDraw: (MonthKey) -> Void = { _ in }
     /// A page settled, or VoiceOver asked for another month.
     var go: (MonthKey) -> Void = { _ in }
-    var loadOlder: (() -> Void)?
     @Environment(\.locale) private var locale
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var typeSize
@@ -372,13 +383,6 @@ struct MonthHeader: View {
             if phase == .idle, let page, page != shown { go(page) }
         }
         .frame(height: side)
-        .overlay(alignment: .leading) {
-            if let loadOlder, shown == months.first {
-                LoadOlderPeek(width: inset + Self.reveal, action: loadOlder)
-                    .disabled(syncPercent != nil)
-                    .transition(.opacity)
-            }
-        }
         .animation(Motion.quick.unless(reduceMotion), value: shown)
     }
 
@@ -519,31 +523,6 @@ struct MonthHeader: View {
                 Button { step(1) } label: { Text("month.next", bundle: #bundle) }
             }
         }
-    }
-}
-
-/// The strip left of the oldest loaded month: one more month from the bank, as in Settings.
-struct LoadOlderPeek: View {
-    let width: CGFloat
-    let action: () -> Void
-
-    var body: some View {
-        Button(action: action) {
-            VStack(spacing: 4) {
-                Image(systemName: "clock.arrow.circlepath")
-                Text("month.loadOlder", bundle: #bundle)
-                    .font(.caption2.weight(.medium))
-                    .multilineTextAlignment(.center)
-                    .minimumScaleFactor(0.6)
-                    .dynamicTypeSize(...DynamicTypeSize.xxLarge)
-            }
-            .foregroundStyle(Color.accent)
-            .frame(width: max(44, width))
-            .frame(maxHeight: 160)
-            .contentShape(.rect)
-        }
-        .buttonStyle(.plain)
-        .accessibilityHint(Text("month.loadOlder.hint", bundle: #bundle))
     }
 }
 

@@ -1,8 +1,9 @@
 import DesignSystem
 import HomeWidgets
+import MonthFeature
 import UserNotifications
 
-/// A tapped notification opens Upcoming: the only ones the app sends are debt reminders.
+/// A tapped sync notice opens Month; the only other notifications are debt reminders, which open Upcoming.
 public final class NotificationLinks: NSObject, UNUserNotificationCenterDelegate, Sendable {
     static let shared = NotificationLinks()
 
@@ -12,6 +13,7 @@ public final class NotificationLinks: NSObject, UNUserNotificationCenterDelegate
     }
 
     public func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse) async {
-        await MainActor.run { PendingActions.shared.link = AppLink.upcoming }
+        let link = response.notification.request.identifier == SyncNotice.identifier ? AppLink.month : AppLink.upcoming
+        await MainActor.run { PendingActions.shared.link = link }
     }
 }

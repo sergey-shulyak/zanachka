@@ -154,6 +154,23 @@
         }
       }
     },
+    "connect.paste" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Paste"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Вставити"
+          }
+        }
+      }
+    },
     "connect.privacy" : {
       "extractionState" : "manual",
       "localizations" : {

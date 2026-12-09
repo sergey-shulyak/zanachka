@@ -1123,40 +1123,6 @@
         }
       }
     },
-    "month.loadOlder" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Load older"
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Раніші місяці"
-          }
-        }
-      }
-    },
-    "month.loadOlder.hint" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Loads one more month from the bank. Takes a minute or more per card."
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Завантажує ще один місяць із банку. Займає хвилину або більше на кожну картку."
-          }
-        }
-      }
-    },
     "month.next" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -3179,6 +3145,74 @@
         }
       }
     },
+    "sync.notice.finished.body" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your payments are up to date"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ваші платежі оновлено"
+          }
+        }
+      }
+    },
+    "sync.notice.finished.title" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sync finished"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Синхронізацію завершено"
+          }
+        }
+      }
+    },
+    "sync.notice.stopped.body" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open Zanachka to continue"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Відкрийте Заначку, щоб продовжити"
+          }
+        }
+      }
+    },
+    "sync.notice.stopped.title" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sync stopped"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Синхронізацію зупинено"
+          }
+        }
+      }
+    },
     "vanished.category %@" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -3736,6 +3770,40 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Картка"
+          }
+        }
+      }
+    },
+    "month.empty.pullOlder %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pull down to load %@ from monobank"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Потягніть униз, щоб завантажити з monobank місяць: %@"
+          }
+        }
+      }
+    },
+    "month.empty.nothingOlder" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No older payments at monobank"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Старіших платежів у monobank немає"
           }
         }
       }

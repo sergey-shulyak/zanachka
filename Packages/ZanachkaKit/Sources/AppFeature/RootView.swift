@@ -53,10 +53,11 @@ public struct RootView: View {
     /// `extraSettings` adds Settings sections only one app target links, e.g. import in internal TestFlight builds.
     public init(extraSettings: (@MainActor (Store) -> AnyView)? = nil) {
         self.extraSettings = extraSettings
-        let month = MonthModel(store: Self.store, sync: Self.sync, loadOlder: Self.loadOlder, refreshRates: Self.refreshRates)
+        let month = MonthModel(store: Self.store, sync: Self.sync, loadOlder: Self.loadOlder, nothingOlder: UserDefaults.standard.bool(forKey: Self.nothingOlderKey), refreshRates: Self.refreshRates)
         let session = SyncSession()
         month.reporter = session
         month.synced = { await Self.writeWidgetSnapshot() }
+        month.nothingOlderChanged = { UserDefaults.standard.set($0, forKey: Self.nothingOlderKey) }
         _month = State(initialValue: month)
         _syncSession = State(initialValue: session)
     }
@@ -105,7 +106,7 @@ public struct RootView: View {
         // Settings sits outside `content`, so it is closed by hand on lock; else its Face ID switch would unlock the app.
         .sheet(isPresented: Binding(get: { showsSettings && !lock.isLocked }, set: { showsSettings = $0 })) {
             SettingsView(
-                faceID: $lock.isEnabled, loadOlder: Self.usesFixtures ? nil : { await month.loadOlderMonths() }, cloud: Self.usesFixtures ? nil : Self.cloud,
+                faceID: $lock.isEnabled, cloud: Self.usesFixtures ? nil : Self.cloud,
                 store: Self.store, extraSections: extraSettings, bankChanged: bankChanged)
         }
         .onChange(of: lock.isLocked, initial: true) { _, locked in
@@ -390,16 +391,7 @@ public struct RootView: View {
             guard let client = MonobankAPI.once(KeychainTokenStore()) else { return }
             let bank = BankSync(client: client, store: store)
             // Months already read are skipped, so 3 only finishes a first load that was cut short.
-            try await bank.sync(months: 3, only: SyncChoice.chosenAccountIDs(), info: Connection.takeRecentInfo()) { step in
-                let stage: SyncStage =
-                    switch step.phase {
-                    case .recent: .recent
-                    case .history(let month): .history(month)
-                    }
-                progress(
-                    SyncProgress(
-                        stage: stage, done: step.done, total: step.total, overallDone: step.overallDone, overallTotal: step.overallTotal))
-            }
+            try await bank.sync(months: 3, only: SyncChoice.chosenAccountIDs(), info: Connection.takeRecentInfo(), progress: forward(progress))
         }
     }
 
@@ -409,12 +401,38 @@ public struct RootView: View {
         await WidgetSnapshotWriter.write(store: store, showsAmounts: UserDefaults.standard.bool(forKey: WidgetSnapshot.amountsSettingKey))
     }
 
-    static var loadOlder: MonthModel.Sync? {
-        guard !usesFixtures else { return nil }
+    /// Bank steps as the progress the status row, task and Live Activity show.
+    static func forward(_ progress: @escaping MonthModel.Progress) -> @Sendable (SyncStep) -> Void {
+        { step in
+            let stage: SyncStage =
+                switch step.phase {
+                case .recent: .recent
+                case .history(let month): .history(month)
+                }
+            progress(
+                SyncProgress(stage: stage, done: step.done, total: step.total, overallDone: step.overallDone, overallTotal: step.overallTotal))
+        }
+    }
+
+    static let nothingOlderKey = "bank.nothingOlder"
+
+    static var loadOlder: MonthModel.LoadOlder? {
+        #if DEBUG
+            // Fixtures have no bank: a short fake load that finds nothing older.
+            if usesFixtures {
+                return { progress in
+                    progress(SyncProgress(stage: .recent, done: 1, total: 3))
+                    try await Task.sleep(for: .seconds(3))
+                    return false
+                }
+            }
+        #else
+            guard !usesFixtures else { return nil }
+        #endif
         let store = store
-        return { _ in
-            guard let client = MonobankAPI.once(KeychainTokenStore()) else { return }
-            try await BankSync(client: client, store: store).loadOlder(only: SyncChoice.chosenAccountIDs())
+        return { progress in
+            guard let client = MonobankAPI.once(KeychainTokenStore()) else { return true }
+            return try await BankSync(client: client, store: store).loadOlder(only: SyncChoice.chosenAccountIDs(), progress: forward(progress))
         }
     }
 }

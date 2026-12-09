@@ -10,8 +10,6 @@ import TaxesFeature
 /// The Settings sheet, grouped by intent: bank, privacy and security, features, data, language.
 public struct SettingsView: View {
     @Binding var faceID: Bool
-    /// False when loading failed.
-    let loadOlder: (() async -> Bool)?
     let cloud: CloudSync?
     let store: Store?
     let extraSections: (@MainActor (Store) -> AnyView)?
@@ -19,8 +17,6 @@ public struct SettingsView: View {
     let bankChanged: ((Bool) -> Void)?
     @State private var connected: Bool?
     @State private var cloudFailed = false
-    @State private var loading = false
-    @State private var loadFailed = false
     @State private var confirmingDisconnect = false
     @AppStorage(AppleIntelligence.settingKey) private var usesAppleIntelligence = false
     @AppStorage(WidgetSnapshot.amountsSettingKey) private var widgetAmounts = false
@@ -31,11 +27,10 @@ public struct SettingsView: View {
     @Environment(\.openURL) private var openURL
 
     public init(
-        faceID: Binding<Bool>, loadOlder: (() async -> Bool)?, cloud: CloudSync? = nil, store: Store? = nil,
+        faceID: Binding<Bool>, cloud: CloudSync? = nil, store: Store? = nil,
         extraSections: (@MainActor (Store) -> AnyView)? = nil, bankChanged: ((Bool) -> Void)? = nil
     ) {
         _faceID = faceID
-        self.loadOlder = loadOlder
         self.cloud = cloud
         self.store = store
         self.extraSections = extraSections
@@ -211,32 +206,6 @@ extension SettingsView {
     }
 
     @ViewBuilder private var data: some View {
-        if connected == true, let loadOlder {
-            WalletSection {
-                Button {
-                    loading = true
-                    loadFailed = false
-                    Task {
-                        loadFailed = !(await loadOlder())
-                        loading = false
-                    }
-                } label: {
-                    HStack {
-                        Text("settings.loadOlder", bundle: #bundle)
-                        if loading { Spacer(); ProgressView() }
-                    }
-                }
-                .disabled(loading)
-            } header: {
-                Text("settings.group.data", bundle: #bundle)
-            } footer: {
-                if loadFailed {
-                    Text("settings.loadOlder.failed", bundle: #bundle).foregroundStyle(Color.amber)
-                } else {
-                    Text("settings.loadOlder.footer", bundle: #bundle)
-                }
-            }
-        }
         if let store {
             ExportSection(store: store)
             extraSections?(store)
@@ -308,11 +277,11 @@ struct AccountsSettings: View {
 }
 
 #Preview("Settings") {
-    SettingsView(faceID: .constant(false), loadOlder: nil, store: try! .sample())
+    SettingsView(faceID: .constant(false), store: try! .sample())
 }
 
 #Preview("Settings, uk, largest text") {
-    SettingsView(faceID: .constant(false), loadOlder: nil, store: try! .sample())
+    SettingsView(faceID: .constant(false), store: try! .sample())
         .environment(\.locale, Locale(identifier: "uk"))
         .dynamicTypeSize(.accessibility5)
 }

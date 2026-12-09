@@ -11,7 +11,7 @@ import Testing
         try store.save(cursor: SyncCursor(id: "a", newest: Date().addingTimeInterval(-100 * 3600)))
         let c = Counter()
         let r = Recorder()
-        let m = MonthModel(store: store, sync: { _ in c.hit() }, loadOlder: { _ in c.hit() })
+        let m = MonthModel(store: store, sync: { _ in c.hit() }, loadOlder: { _ in c.hit(); return true })
         m.reporter = r
         m.setBank(false)
         await m.refresh(force: false)

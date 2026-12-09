@@ -32,15 +32,19 @@ public struct TokenEntryView: View {
             }
             WalletSection {
                 #if os(iOS)
-                    PasteButton(payloadType: String.self) { strings in
-                        guard let pasted = strings.first else { return }
-                        Task { @MainActor in token = pasted }
+                    // A plain button so it can match the others; iOS asks to allow the paste, as banking apps do.
+                    Button {
+                        guard let pasted = UIPasteboard.general.string, !pasted.isEmpty else { return }
+                        token = pasted
+                        connect()
+                    } label: {
+                        Label { Text("connect.paste", bundle: #bundle) } icon: { Image(systemName: "doc.on.clipboard") }
+                            .frame(maxWidth: .infinity)
                     }
-                    .disabled(checking)
+                    .buttonStyle(.bordered)
                     .buttonBorderShape(.capsule)
-                    .controlSize(.large)
                     .tint(Color.accent)
-                    .frame(maxWidth: .infinity)
+                    .disabled(checking)
                 #endif
                 tokenField
                 Button(action: connect) {

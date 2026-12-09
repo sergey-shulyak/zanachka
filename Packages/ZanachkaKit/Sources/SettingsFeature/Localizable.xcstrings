@@ -698,23 +698,6 @@
         }
       }
     },
-    "settings.group.data" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Data"
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Дані"
-          }
-        }
-      }
-    },
     "settings.group.features" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -830,57 +813,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Відкриває налаштування iOS, де обирають мову Заначки."
-          }
-        }
-      }
-    },
-    "settings.loadOlder" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Load an older month"
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Завантажити старіший місяць"
-          }
-        }
-      }
-    },
-    "settings.loadOlder.failed" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Could not load from monobank. Try again in a minute."
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Не вдалося завантажити з monobank. Спробуйте за хвилину."
-          }
-        }
-      }
-    },
-    "settings.loadOlder.footer" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Takes a minute or more per card."
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Займає хвилину або більше на кожну картку."
           }
         }
       }

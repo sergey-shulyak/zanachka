@@ -203,6 +203,8 @@ struct ReadyStep: View {
         .task {
             guard !started else { return }
             started = true
+            // The prompt appears while the sync runs, so it is answered before the user leaves.
+            if sync != nil { Task { await SyncNotice.requestPermission() } }
             await sync?.refresh(force: false, waitForSync: false)
             // No sync ran (already synced once, or a preview): show what is there.
             if sync?.syncProgress == nil, sync?.syncFailed != true { await loadTotals(months) }
