@@ -167,6 +167,7 @@ struct CategoryEditor: View {
                                     .frame(minWidth: 44, minHeight: 44)
                                     .foregroundStyle(chosen ? ink : Color.ink.opacity(0.6))
                                     .background(chosen ? ink.opacity(0.15) : .clear, in: .rect(cornerRadius: 10))
+                                    .contentShape(.rect(cornerRadius: 10))
                             }
                             .buttonStyle(.plain)
                             .accessibilityAddTraits(chosen ? .isSelected : [])

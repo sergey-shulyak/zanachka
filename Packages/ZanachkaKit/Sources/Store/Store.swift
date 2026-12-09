@@ -46,6 +46,7 @@ public struct Store: Sendable {
             let decided = Set(try CategoryDecision.where { $0.transactionID.in(stale) }.fetchAll(db).map(\.transactionID))
                 .union(try WithdrawalMark.where { $0.transactionID.in(stale) }.fetchAll(db).map(\.transactionID))
                 .union(try DebtRepayment.where { $0.transactionID.in(stale.map(Optional.some)) }.fetchAll(db).compactMap(\.transactionID))
+                .union(try Debt.where { $0.sourceTransactionID.in(stale.map(Optional.some)) }.fetchAll(db).compactMap(\.sourceTransactionID))
             let silent = stale.filter { !decided.contains($0) }
             if !silent.isEmpty { try BankTransaction.where { $0.id.in(silent) }.delete().execute(db) }
             for id in decided {

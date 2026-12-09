@@ -244,6 +244,8 @@ public struct Debt: Identifiable, Sendable, Equatable, Codable {
     public var createdAt = Date(timeIntervalSince1970: 0)
     /// Set when the user marked it paid.
     public var paidAt: Date?
+    /// The bank row this debt was created from ("Lent money" / "Borrowed money"); that row then counts as a transfer.
+    public var sourceTransactionID: String?
 }
 
 public enum DebtDirection: String, Sendable, Codable, CaseIterable {
@@ -735,6 +737,18 @@ package func migrate(_ database: any DatabaseWriter, upTo version: String? = nil
         try db.execute(sql: """
             ALTER TABLE "holdings" ADD COLUMN "kind" TEXT NOT NULL ON CONFLICT REPLACE DEFAULT 'cash'
             """)
+    }
+    migrator.registerMigration("v17") { db in
+        try db.execute(sql: """
+            ALTER TABLE "debts" ADD COLUMN "sourceTransactionID" TEXT
+            """)
+        // A debt linked to a bank row takes it out of spending, so classified rows are recomputed when debts change.
+        for op in ["INSERT", "UPDATE", "DELETE"] {
+            try db.execute(sql: """
+                CREATE TRIGGER "count_debts_\(op.lowercased())" AFTER \(op) ON "debts"
+                BEGIN UPDATE "changeCounter" SET "value" = "value" + 1; END
+                """)
+        }
     }
     if let version { try migrator.migrate(database, upTo: version) } else { try migrator.migrate(database) }
 }

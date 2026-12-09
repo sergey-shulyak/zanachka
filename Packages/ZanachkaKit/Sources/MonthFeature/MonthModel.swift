@@ -416,9 +416,20 @@ public final class MonthModel: SyncSource {
         await write { try $0.markRepayment(rowID, debtID: debtID, amountMinor: amountMinor) }
     }
 
-    /// "Not a withdrawal" or "Not a repayment"; returns what puts the mark back, nil when nothing changed.
+    /// Lent or borrowed money: creates the debt linked to the row, which then counts as a transfer.
+    func addLoan(from row: MonthOverview.Row, name: String, amountMinor: Int, currency: String, dueDay: String?) async -> Bool {
+        let direction: DebtDirection = row.amountMinor < 0 ? .owedToMe : .iOwe
+        let id = row.id
+        return await write { _ = try $0.addDebt(direction, name: name, amountMinor: amountMinor, currency: currency, dueDay: dueDay, sourceTransactionID: id) }
+    }
+
+    /// "Not a withdrawal", "Not a repayment" or "Not a loan"; returns what puts the mark back, nil when nothing changed.
     func unmark(_ row: MonthOverview.Row) async -> (@MainActor () async -> Void)? {
         let id = row.id
+        if let loanID = row.loanDebtID {
+            guard await write({ try $0.setLoanSource(loanID, to: nil) }) else { return nil }
+            return { [self] in _ = await write { try $0.setLoanSource(loanID, to: id) } }
+        }
         if row.debtID != nil {
             guard let previous = (try? await store.perform { try $0.repayment(for: id) }) ?? nil,
                 await markRepayment(id, debtID: nil)

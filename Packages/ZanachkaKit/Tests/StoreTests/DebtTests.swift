@@ -160,4 +160,39 @@ private func transfer(_ statement: String, amount: Int, at: Date = t0) -> BankTr
         #expect(DueDay.string(date, calendar: kyiv) == "2026-12-24")
         #expect(DueDay.date("soon") == nil)
     }
+
+    @Test func lentMoneyMakesTheRowATransferAndUnlinkingOrDeletingRestoresIt() throws {
+        let queue = try DatabaseQueue()
+        try migrate(queue, upTo: "v16")
+        try migrate(queue)
+        let store = try Store(database: queue)
+        #expect(try queue.read { try String.fetchAll($0, sql: #"SELECT "name" FROM pragma_table_info('debts')"#) }.contains("sourceTransactionID"))
+        let out = transfer("s1", amount: -50_000)
+        let incoming = BankTransaction(
+            id: StableID.transaction(account: "fake-acc", statement: "s2"), accountID: StableID.account("fake-acc"),
+            occurredAt: t0.addingTimeInterval(60), description: "From Ira", amountMinor: 20_000, currency: "UAH")
+        try store.save(transactions: [out, incoming])
+        let month = MonthKey(t0, calendar: kyiv)
+        let rows = { try store.monthOverview(month, today: t0, calendar: kyiv) }
+        #expect(try rows().spentMinor == 50_000)
+
+        let lent = try store.addDebt(.owedToMe, name: "Ostap", amountMinor: 50_000, currency: "UAH", dueDay: nil, at: t0, sourceTransactionID: out.id)
+        let borrowed = try store.addDebt(.iOwe, name: "Ira", amountMinor: 20_000, currency: "UAH", dueDay: nil, at: t0, sourceTransactionID: incoming.id)
+        var overview = try rows()
+        let all = overview.days.flatMap(\.rows)
+        #expect(overview.spentMinor == 0 && overview.review.isEmpty)
+        #expect(all.allSatisfy { $0.kind == .transfer })
+        #expect(all.first { $0.id == out.id }?.loanDebtID == lent.id && all.first { $0.id == incoming.id }?.loanDebtID == borrowed.id)
+        let debts = try store.debts(today: t0, calendar: kyiv)
+        #expect(debts.owedToMe.first?.amountMinor == 50_000 && debts.iOwe.first?.amountMinor == 20_000)
+        #expect(try store.loan(for: out.id)?.id == lent.id)
+
+        try store.setLoanSource(lent.id, to: nil)
+        overview = try rows()
+        #expect(overview.spentMinor == 50_000 && overview.days.flatMap(\.rows).allSatisfy { $0.loanDebtID != lent.id })
+        try store.setLoanSource(lent.id, to: out.id)
+        #expect(try rows().spentMinor == 0)
+        try store.deleteDebt(lent.id)
+        #expect(try rows().spentMinor == 50_000)
+    }
 }

@@ -46,16 +46,22 @@ struct BudgetSection: View {
 
     var body: some View {
         WalletSection {
-            Button { editing = true } label: {
-                if let use {
+            if let use {
+                Button { editing = true } label: {
                     BudgetSummary(use: use)
-                } else {
-                    Label { Text("budget.set", bundle: #bundle) } icon: { Image(systemName: "gauge.with.dots.needle.33percent") }
-                        .foregroundStyle(Color.accent)
+                        // A plain button hits only drawn pixels; the whole row should take the tap.
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .contentShape(.rect)
                 }
+                .buttonStyle(.plain)
+                .accessibilityHint(Text("budget.edit.hint", bundle: #bundle))
+            } else {
+                // Styled like the list's other add rows (Add payment, Add debt).
+                Button { editing = true } label: {
+                    Label { Text("budget.set", bundle: #bundle) } icon: { Image(systemName: "plus") }
+                }
+                .tint(Color.accent)
             }
-            .buttonStyle(.plain)
-            .accessibilityHint(use == nil ? Text(verbatim: "") : Text("budget.edit.hint", bundle: #bundle))
         } header: {
             Text("budget.title", bundle: #bundle)
         }

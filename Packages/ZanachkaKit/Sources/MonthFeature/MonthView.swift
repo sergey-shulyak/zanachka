@@ -661,6 +661,7 @@ public struct DayRow: View {
     @ViewBuilder var subtitle: some View {
         switch row.kind {
         case .transfer where row.debtID != nil: Text("row.repayment", bundle: #bundle)
+        case .transfer where row.loanDebtID != nil: Text("row.loan", bundle: #bundle)
         case .transfer where row.holdingID != nil: Text("row.withdrawal", bundle: #bundle)
         case .transfer: Text("row.transfer", bundle: #bundle)
         case .exchange: Text("row.exchange", bundle: #bundle)

@@ -9,6 +9,8 @@ public enum RowAction: Identifiable {
     case recategorize(MonthOverview.Row)
     case withdraw(MonthOverview.Row)
     case repay(MonthOverview.Row)
+    /// "Lent money" or "Borrowed money", by the row's sign.
+    case lend(MonthOverview.Row)
     case edit(MonthOverview.Row)
     /// A typed entry; asks first.
     case delete(MonthOverview.Row)
@@ -19,6 +21,7 @@ public enum RowAction: Identifiable {
         case .recategorize(let r): "category-\(r.id)"
         case .withdraw(let r): "withdraw-\(r.id)"
         case .repay(let r): "repay-\(r.id)"
+        case .lend(let r): "lend-\(r.id)"
         case .edit(let r): "edit-\(r.id)"
         case .delete(let r): "delete-\(r.id)"
         }
@@ -43,33 +46,48 @@ struct RowActions: View {
             Button { act(.edit(row)) } label: {
                 Label { Text("month.edit", bundle: #bundle) } icon: { Image(systemName: "pencil") }
             }
-            .tint(Color.accent)
+            .swipeTint(Color.accent, swipe)
         } else if row.debtID != nil {
             Button { unmark() } label: {
                 Label { Text("month.notRepayment", bundle: #bundle) } icon: { Image(systemName: "arrow.uturn.backward") }
             }
-            .tint(Color.ink)
+            .swipeTint(Color.ink, swipe)
+        } else if row.loanDebtID != nil {
+            Button { unmark() } label: {
+                Label { Text("month.notLoan", bundle: #bundle) } icon: { Image(systemName: "arrow.uturn.backward") }
+            }
+            .swipeTint(Color.ink, swipe)
         } else if row.holdingID != nil {
             Button { unmark() } label: {
                 Label { Text("month.notWithdrawal", bundle: #bundle) } icon: { Image(systemName: "arrow.uturn.backward") }
             }
-            .tint(Color.ink)
+            .swipeTint(Color.ink, swipe)
         } else {
             Button { act(.recategorize(row)) } label: {
                 Label { Text("month.recategorize", bundle: #bundle) } icon: { Image(systemName: "tag") }
             }
-            .tint(Color.accent)
+            .swipeTint(Color.accent, swipe)
             if row.amountMinor < 0 {
                 Button { act(.withdraw(row)) } label: {
                     Label { Text("month.withdrawal", bundle: #bundle) } icon: { Image(systemName: "banknote") }
                 }
-                .tint(Color.ink)
+                .swipeTint(Color.ink, swipe)
             }
             if row.kind == .expense || row.kind == .income {
                 Button { act(.repay(row)) } label: {
                     Label { Text("month.repayment", bundle: #bundle) } icon: { Image(systemName: "person.2") }
                 }
-                .tint(Color.accent.opacity(0.75))
+                .swipeTint(Color.accent.opacity(0.75), swipe)
+                // Swipe holds three buttons already; lending lives in the menu, the receipt and VoiceOver.
+                if !swipe {
+                    Button { act(.lend(row)) } label: {
+                        Label {
+                            Text(row.amountMinor < 0 ? "month.lent" : "month.borrowed", bundle: #bundle)
+                        } icon: {
+                            Image(systemName: "arrow.left.arrow.right")
+                        }
+                    }
+                }
             }
         }
     }
@@ -77,7 +95,7 @@ struct RowActions: View {
     /// Changes balances, so shake to undo puts the mark back.
     func unmark() {
         let (model, row, undoManager) = (model, row, undoManager)
-        let name = String(localized: row.debtID != nil ? "month.notRepayment" : "month.notWithdrawal", bundle: .module)
+        let name = String(localized: row.loanDebtID != nil ? "month.notLoan" : row.debtID != nil ? "month.notRepayment" : "month.notWithdrawal", bundle: .module)
         Task {
             guard let restore = await model.unmark(row) else { return }
             undoManager?.registerUndo(withTarget: model) { _ in Task { await restore() } }
@@ -110,7 +128,7 @@ struct ReceiptView: View {
                         RowActions(row: row, model: model) { action in
                             switch action {
                             case .delete: confirmingDelete = true
-                            case .recategorize, .withdraw, .repay, .edit: pushed = action
+                            case .recategorize, .withdraw, .repay, .lend, .edit: pushed = action
                             case .receipt:
                                 dismiss()
                                 act(action)
@@ -169,7 +187,11 @@ struct ReceiptView: View {
                             }
                         }
                     }
+                    // One stack, one look: same width, style and tint; only Delete keeps its red.
                     .tint(Color.accent)
+                    .controlSize(.large)
+                    .buttonSizing(.flexible)
+                    .multilineTextAlignment(.center)
                 }
                 .padding()
             }
@@ -195,7 +217,7 @@ struct ReceiptView: View {
 
     /// A rule only makes sense for a bank row the user can sort.
     var ruleCategory: String? {
-        guard !row.isManual, row.holdingID == nil, row.debtID == nil, row.kind == .expense || row.kind == .income else { return nil }
+        guard !row.isManual, row.holdingID == nil, row.debtID == nil, row.loanDebtID == nil, row.kind == .expense || row.kind == .income else { return nil }
         return row.categoryKey
     }
 
@@ -289,4 +311,11 @@ struct TornEdge: Shape {
     sampleReceipt()
         .environment(\.locale, Locale(identifier: "uk"))
         .dynamicTypeSize(.accessibility5)
+}
+
+extension View {
+    /// Swipe actions tell themselves apart by colour; stacked on the receipt they share the accent instead.
+    @ViewBuilder func swipeTint(_ color: Color, _ swipe: Bool) -> some View {
+        if swipe { tint(color) } else { self }
+    }
 }

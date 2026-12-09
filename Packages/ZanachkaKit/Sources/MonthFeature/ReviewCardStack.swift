@@ -488,6 +488,9 @@ struct CategoryPicker: View {
                                                 Image(systemName: "checkmark.circle.fill").foregroundStyle(Color.accent).padding(4)
                                             }
                                         }
+                                        // The whole grid cell, not just the stamp's ink.
+                                        .frame(maxWidth: .infinity)
+                                        .contentShape(.rect)
                                 }
                                 .buttonStyle(.plain)
                                 .accessibilityAddTraits(key == selected ? .isSelected : [])

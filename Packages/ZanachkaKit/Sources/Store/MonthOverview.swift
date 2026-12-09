@@ -21,6 +21,8 @@ public struct MonthOverview: Sendable, Equatable {
         public var source: String?
         /// The debt a bank row repays; it then counts as neither spending nor income.
         public var debtID: String?
+        /// The debt a bank row was lent or borrowed as; it then counts as a transfer too.
+        public var loanDebtID: String?
     }
 
     public struct Day: Sendable, Equatable, Identifiable {
@@ -188,6 +190,7 @@ extension Store {
             var accounts: [Account], txns: [BankTransaction], decisions: [CategoryDecision], marks: [WithdrawalMark]
             var rules: [CategoryRule], manual: [ManualEntry], holdings: [Holding], rates: [NBURate]
             var repaid: [String: String]
+            var loans: [String: String]
             var categories: [CustomCategory]
         }
         let snap: Snapshot = try database.read { db in
@@ -199,6 +202,9 @@ extension Store {
                 holdings: try Holding.all.fetchAll(db), rates: try NBURate.all.fetchAll(db),
                 repaid: Dictionary(
                     try DebtRepayment.where { $0.transactionID.isNot(nil) }.fetchAll(db).compactMap { r in r.transactionID.map { ($0, r.debtID) } },
+                    uniquingKeysWith: { a, _ in a }),
+                loans: Dictionary(
+                    try Debt.where { $0.sourceTransactionID.isNot(nil) }.fetchAll(db).compactMap { d in d.sourceTransactionID.map { ($0, d.id) } },
                     uniquingKeysWith: { a, _ in a }),
                 categories: try CustomCategory.all.fetchAll(db))
         }
@@ -258,15 +264,17 @@ extension Store {
             // A debt repayment is neither: the money was owed.
             let holdingID = withdrawn[t.id]
             let debtID = snap.repaid[t.id]
+            let loanID = snap.loans[t.id]
+            let isTransfer = holdingID != nil || debtID != nil || loanID != nil
             let remembered = memory[Self.merchantKey(t.description, mcc: t.mcc)]
             let uah = t.opCurrency == "UAH" ? t.opAmountMinor : book.uah(t.amountMinor, t.currency, at: t.occurredAt)
             return Classified(
                 row: .init(
                     id: t.id, occurredAt: t.occurredAt, description: t.description, amountMinor: t.amountMinor,
-                    currency: t.currency, kind: holdingID == nil && debtID == nil ? t.kind : .transfer, categoryKey: t.categoryKey,
+                    currency: t.currency, kind: isTransfer ? .transfer : t.kind, categoryKey: t.categoryKey,
                     isManual: false, opCurrency: t.opCurrency, holdingID: holdingID,
-                    source: sources[t.accountID].flatMap { $0.isEmpty ? nil : $0 }, debtID: debtID),
-                mcc: t.mcc, needsReview: holdingID == nil && debtID == nil && t.needsReview,
+                    source: sources[t.accountID].flatMap { $0.isEmpty ? nil : $0 }, debtID: debtID, loanDebtID: loanID),
+                mcc: t.mcc, needsReview: !isTransfer && t.needsReview,
                 remembered: t.needsReview ? remembered?.key : nil, rememberedTimes: t.needsReview ? remembered?.times ?? 0 : 0, uahMinor: uah)
         }
         let currencies = Dictionary(holdings.map { ($0.id, $0.currency) }, uniquingKeysWith: { a, _ in a })

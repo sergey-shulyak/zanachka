@@ -19,11 +19,11 @@ public struct PaymentRow: View {
     }
 
     public var body: some View {
-        Button { action = .receipt(row) } label: { DayRow(row: row, showsDay: showsDay) }
+        Button { action = .receipt(row) } label: { DayRow(row: row, showsDay: showsDay).contentShape(.rect) }
             .buttonStyle(.plain)
             .accessibilityHint(Text("receipt.hint", bundle: #bundle))
             // A full swipe would take a withdrawal or repayment off at once and change balances.
-            .swipeActions(allowsFullSwipe: row.debtID == nil && row.holdingID == nil) { RowActions(row: row, model: model, swipe: true) { action = $0 } }
+            .swipeActions(allowsFullSwipe: row.debtID == nil && row.holdingID == nil && row.loanDebtID == nil) { RowActions(row: row, model: model, swipe: true) { action = $0 } }
             .contextMenu { RowActions(row: row, model: model) { action = $0 } }
             .accessibilityActions { RowActions(row: row, model: model) { action = $0 } }
     }
@@ -93,6 +93,8 @@ struct RowActionSheet: View {
             WithdrawalPicker(model: model, row: row, done: done)
         case .repay(let row):
             RepaymentPicker(model: model, row: row, done: done)
+        case .lend(let row):
+            LoanEditor(model: model, row: row, done: done)
         case .edit(let row):
             ManualEntrySheet(model: model, editing: row, done: done)
         case .delete:

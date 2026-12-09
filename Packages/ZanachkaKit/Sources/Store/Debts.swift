@@ -67,12 +67,18 @@ public enum DebtError: Error, Equatable {
 extension Store {
     @discardableResult
     public func addDebt(
-        _ direction: DebtDirection, name: String, amountMinor: Int, currency: String, dueDay: String?, at date: Date = Date()
+        _ direction: DebtDirection, name: String, amountMinor: Int, currency: String, dueDay: String?, at date: Date = Date(),
+        sourceTransactionID: String? = nil
     ) throws -> Debt {
         let debt = Debt(
             id: StableID.hash("debt\n\(UUID().uuidString)"), direction: direction.rawValue, name: name, amountMinor: amountMinor,
-            currency: currency, dueDay: dueDay, createdAt: date)
-        try database.write { db in try Debt.insert { debt }.execute(db) }
+            currency: currency, dueDay: dueDay, createdAt: date, sourceTransactionID: sourceTransactionID)
+        try database.write { db in
+            try Debt.insert { debt }.execute(db)
+            if let sourceTransactionID {
+                try AISuggestion.where { $0.transactionID.eq(sourceTransactionID) }.delete().execute(db)
+            }
+        }
         return debt
     }
 
@@ -118,6 +124,20 @@ extension Store {
     /// Removing a bank row's repayment makes it spending or income again.
     public func deleteRepayment(_ id: String) throws {
         try database.write { db in try DebtRepayment.find(id).delete().execute(db) }
+    }
+
+    /// nil is "Not a loan": the debt stays, the bank row counts as spending or income again.
+    public func setLoanSource(_ debtID: String, to transactionID: String?) throws {
+        try database.write { db in
+            guard var debt = try Debt.find(debtID).fetchOne(db) else { throw DebtError.notFound }
+            debt.sourceTransactionID = transactionID
+            try Debt.upsert { debt }.execute(db)
+        }
+    }
+
+    /// The debt a bank row was lent or borrowed as, if any.
+    public func loan(for transactionID: String) throws -> Debt? {
+        try database.read { db in try Debt.where { $0.sourceTransactionID.eq(transactionID) }.fetchOne(db) }
     }
 
     /// The repayment a bank row is marked as, if any.
