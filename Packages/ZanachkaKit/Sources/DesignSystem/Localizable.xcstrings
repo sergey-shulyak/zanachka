@@ -785,13 +785,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Zanachka is an independent app. It is not made by, affiliated with or endorsed by monobank or Universal Bank."
+            "value": "Zanachka is a free, open-source app made independently. It is not made by, affiliated with or endorsed by monobank, Universal Bank or Fintech-IT Group. monobank is named only as the service Zanachka connects to through its public API."
           }
         },
         "uk": {
           "stringUnit": {
             "state": "translated",
-            "value": "Zanachka – незалежний застосунок. Він не створений monobank чи Universal Bank, не пов'язаний з ними і не схвалений ними."
+            "value": "Zanachka – безкоштовний застосунок з відкритим кодом, створений незалежно. Його не створили monobank, АТ «Універсал Банк» чи Fintech-IT Group, він не пов'язаний з ними і не схвалений ними. monobank згадано лише як сервіс, до якого Zanachka підключається через його публічний API."
           }
         }
       }

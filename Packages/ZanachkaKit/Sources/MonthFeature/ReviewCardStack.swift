@@ -55,6 +55,12 @@ struct ReviewCardStack: View {
                     }
                 }
                 .frame(maxWidth: .infinity)
+                // One line for the stack, not per card; only when a model pick is on screen.
+                if visible.contains(where: { suggested($0) != nil || suggestions[$0.id] == .withdrawal }) {
+                    Text("review.suggested.caveat", bundle: #bundle)
+                        .font(.footnote)
+                        .foregroundStyle(Color.textSecondary)
+                }
             }
             if let last {
                 undoRow(last)

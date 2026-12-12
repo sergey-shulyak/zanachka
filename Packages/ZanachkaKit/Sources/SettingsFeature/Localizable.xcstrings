@@ -1,6 +1,23 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "settings.about.advice" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zanachka is not financial advice. Balances, NBU exchange rates and coin prices can differ from your bank's and are for information only."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zanachka не є фінансовою порадою. Баланси, курси НБУ та ціни монет можуть відрізнятися від банківських і мають лише довідковий характер."
+          }
+        }
+      }
+    },
     "appearance.black" : {
       "extractionState" : "manual",
       "localizations" : {

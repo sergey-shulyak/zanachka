@@ -1,6 +1,23 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "taxes.estimate.footer" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Estimates from your income and the current rates. Check them before paying – Zanachka is not tax advice."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Оцінка за вашими доходами й чинними ставками. Перевірте суми перед оплатою – Zanachka не надає податкових консультацій."
+          }
+        }
+      }
+    },
     "taxes.addIncome" : {
       "extractionState" : "manual",
       "localizations" : {

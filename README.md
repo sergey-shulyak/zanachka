@@ -58,7 +58,9 @@ See [PRIVACY.md](PRIVACY.md) for the full policy.
 
 The app walks you through getting your personal monobank token on the Connect step. The token is read-only: the app can read statements but cannot move money.
 
-Zanachka is an independent app. It is not made by, affiliated with or endorsed by monobank or Universal Bank.
+Zanachka is a free, open-source app made independently. It is not made by, affiliated with or endorsed by monobank, Universal Bank or Fintech-IT Group. monobank is named only as the service Zanachka connects to through its public API.
+
+Not financial or tax advice.
 
 ## Building from source
 

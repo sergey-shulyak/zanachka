@@ -111,6 +111,7 @@ public struct TaxesView: View {
                 ForEach(Array(zip(d.quarters, d.deadlines)), id: \.0.id) { q, deadlines in
                     QuarterSection(model: model, quarter: q, deadlines: deadlines)
                 }
+                Section {} footer: { Text("taxes.estimate.footer", bundle: #bundle) }
             } else if model.failed {
                 ContentUnavailableView {
                     Text("taxes.loadFailed", bundle: #bundle)

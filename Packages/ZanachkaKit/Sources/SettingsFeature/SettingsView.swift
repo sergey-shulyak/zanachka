@@ -128,10 +128,7 @@ extension SettingsView {
         } header: {
             Text("settings.group.bank", bundle: #bundle)
         } footer: {
-            VStack(alignment: .leading, spacing: 8) {
-                if connected == false { Text("settings.connect.footer", bundle: #bundle) }
-                NotAffiliatedNote()
-            }
+            if connected == false { Text("settings.connect.footer", bundle: #bundle) }
         }
     }
 
@@ -217,7 +214,7 @@ extension SettingsView {
 }
 
 extension SettingsView {
-    /// Placeholder until the public repo exists; the privacy policy and support links point into it.
+    /// The public mirror; the privacy policy and support links point into it.
     static let repo = URL(string: "https://github.com/sergey-shulyak/zanachka")!
 
     @ViewBuilder private var about: some View {
@@ -242,7 +239,11 @@ extension SettingsView {
         } header: {
             Text("settings.group.about", bundle: #bundle)
         } footer: {
-            Text("settings.about.licence", bundle: #bundle)
+            VStack(alignment: .leading, spacing: 8) {
+                Text("settings.about.licence", bundle: #bundle)
+                NotAffiliatedNote()
+                Text("settings.about.advice", bundle: #bundle)
+            }
         }
     }
 }

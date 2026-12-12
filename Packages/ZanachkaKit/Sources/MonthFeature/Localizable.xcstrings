@@ -1,6 +1,23 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "review.suggested.caveat" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Suggestions can be wrong – check before accepting."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Підказки можуть помилятися – перевірте перед тим, як прийняти."
+          }
+        }
+      }
+    },
     "entry.newHolding.creditLimit" : {
       "extractionState" : "manual",
       "localizations" : {
