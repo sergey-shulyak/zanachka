@@ -85,6 +85,12 @@ public struct RootView: View {
             // Sheets and alerts sit above the content, so the same veil also gets a window over them.
             .background { CoverWindow(shown: covered).accessibilityHidden(true) }
         #endif
+        #if os(iOS)
+            // UIKit tells us before the app switcher captures the app; scenePhase's inactive can arrive too late for it.
+            .onReceive(NotificationCenter.default.publisher(for: UIApplication.willResignActiveNotification)) { _ in
+                if !lock.isUnlocking { cover() }
+            }
+        #endif
         .onChange(of: scenePhase, initial: true) { _, phase in
             switch phase {
             case .background:
@@ -166,6 +172,7 @@ public struct RootView: View {
             Text("faceID.offer.message", bundle: #bundle)
         }
     }
+
 
     /// The app switcher shows the lock screen's blur; set without animation so the system snapshot already has it.
     private func cover() {
