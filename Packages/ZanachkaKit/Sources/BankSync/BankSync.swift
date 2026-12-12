@@ -70,12 +70,12 @@ public actor BankSync {
             guard let newest = c.newest, let oldest = c.oldest else { return false }
             return now.timeIntervalSince(newest) < fresh && oldest <= earliest
         }
-        let known = try store.cursors()
-        if !known.isEmpty, known.allSatisfy(isFresh) { return }
-
+        // Balances and credit limits refresh on every sync, even when no statement is due.
         let info: ClientInfo
         if let given { info = given } else { info = try await paced { () async throws(MonobankError) in try await self.client.clientInfo() } }
         try store.save(accounts: Self.accounts(info))
+        let known = try store.cursors()
+        if !known.isEmpty, known.allSatisfy(isFresh) { return }
         let accounts = try info.accounts.filter { only?.contains(StableID.account($0.id)) ?? true }.filter { try !isFresh(store.cursor(for: $0.id)) }
         let starts = (0..<months).map { MonthKey(now, calendar: calendar).shifted(-$0).interval(in: calendar).start }
         let caughtUp = try accounts.filter { try store.cursor(for: $0.id).newest != nil }

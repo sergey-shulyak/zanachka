@@ -123,6 +123,8 @@ private func monthStart(_ offset: Int) -> Date {
         let soon = FakeBank()
         try await make(soon, now + 300).sync()
         #expect(soon.calls.withLock { $0.isEmpty })
+        // Balances and credit limits still refresh when no statement is due.
+        #expect(soon.infoCalls.withLock { $0 } == 1)
 
         steps.withLock { $0 = [] }
         let later = FakeBank()
