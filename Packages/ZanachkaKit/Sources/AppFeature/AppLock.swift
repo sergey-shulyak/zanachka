@@ -14,9 +14,13 @@ struct DeviceOwnerAuthenticator: LockAuthenticating {
     public func authenticate(reason: String) async -> Bool {
         let context = LAContext()
         var error: NSError?
-        // Without a passcode there is nothing to ask for; locking would only lock the user out.
-        guard context.canEvaluatePolicy(.deviceOwnerAuthentication, error: &error) else { return true }
+        guard context.canEvaluatePolicy(.deviceOwnerAuthentication, error: &error) else { return Self.opensWithoutAsking(error) }
         return (try? await context.evaluatePolicy(.deviceOwnerAuthentication, localizedReason: reason)) ?? false
+    }
+
+    /// Without a passcode there is nothing to ask for; any other error keeps the lock, with Unlock to try again.
+    static func opensWithoutAsking(_ error: NSError?) -> Bool {
+        error?.domain == LAError.errorDomain && error?.code == LAError.Code.passcodeNotSet.rawValue
     }
 }
 
