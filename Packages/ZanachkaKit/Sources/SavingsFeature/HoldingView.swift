@@ -10,6 +10,7 @@ struct HoldingView: View {
     let id: String
     @State private var detail: HoldingDetail?
     @State private var recording = false
+    @State private var settingLimit = false
     @State private var savedCount = 0
     @State private var usage: Store.HoldingUsage?
     @Environment(\.locale) private var locale
@@ -19,19 +20,31 @@ struct HoldingView: View {
         WalletList {
             if let d = detail {
                 WalletSection {
-                    Text(Money(minor: d.balanceMinor, currency: d.holding.currency).formatted(locale: locale))
+                    Text(Money(minor: own(d), currency: d.holding.currency).formatted(locale: locale))
                         .font(.amount())
                         .monospacedDigit()
                         .fontDesign(.rounded)
                         .minimumScaleFactor(0.5)
                         .lineLimit(1)
-                        .foregroundStyle(Color.ink)
-                        .contentTransition(.numericText(value: Double(d.balanceMinor)))
-                        .animation(Motion.value.unless(reduceMotion), value: d.balanceMinor)
+                        .foregroundStyle(own(d) < 0 ? Color.amber : Color.ink)
+                        .contentTransition(.numericText(value: Double(own(d))))
+                        .animation(Motion.value.unless(reduceMotion), value: own(d))
                         .frame(maxWidth: .infinity)
                         .listRowBackground(Color.clear)
+                        .accessibilityLabel(own(d) < 0 ? Text("holding.owes \(Money(minor: -own(d), currency: d.holding.currency).formatted(locale: locale))", bundle: #bundle) : Text(Money(minor: own(d), currency: d.holding.currency).formatted(locale: locale)))
                     Button { recording = true } label: {
                         Label { Text("holding.record", bundle: #bundle) } icon: { Image(systemName: "pencil") }
+                    }
+                    if d.holding.kind == "card" {
+                        Button { settingLimit = true } label: {
+                            LabeledContent {
+                                Text(Money(minor: d.holding.creditLimitMinor, currency: d.holding.currency).formatted(locale: locale))
+                                    .monospacedDigit()
+                                    .fontDesign(.rounded)
+                            } label: {
+                                Label { Text("holding.creditLimit", bundle: #bundle) } icon: { Image(systemName: "creditcard") }
+                            }
+                        }
                     }
                 } footer: {
                     Text("holding.carried", bundle: #bundle)
@@ -83,8 +96,21 @@ struct HoldingView: View {
                 }
             }
         }
+        .sheet(isPresented: $settingLimit) {
+            if let d = detail {
+                AmountSheet(title: Text("holding.creditLimit", bundle: #bundle), currency: d.holding.currency) { minor in
+                    let saved = await model.setCreditLimit(id, minor: minor)
+                    if saved { savedCount += 1 }
+                    detail = await model.detail(id)
+                    return saved
+                }
+            }
+        }
         .sensoryFeedback(.success, trigger: savedCount)
     }
+
+    /// The typed balance is what the bank app shows, credit line included.
+    private func own(_ d: HoldingDetail) -> Int { d.balanceMinor - (d.holding.kind == "card" ? d.holding.creditLimitMinor : 0) }
 }
 
 extension HoldingView {
@@ -271,6 +297,7 @@ struct AddHoldingSheet: View {
     @State private var name = ""
     @State private var currency = "UAH"
     @State private var amount = ""
+    @State private var limit = ""
     @State private var failed = false
     @Environment(\.dismiss) private var dismiss
     @Environment(\.locale) private var locale
@@ -287,6 +314,9 @@ struct AddHoldingSheet: View {
                 }
                 .pickerStyle(navigationLinkAt: typeSize)
                 AmountRow(Text("holding.amount", bundle: #bundle), text: $amount, currency: currency)
+                if kind == "card" {
+                    AmountRow(Text("holding.creditLimit", bundle: #bundle), text: $limit, currency: currency)
+                }
                 if failed { Text("save.failed", bundle: #bundle).foregroundStyle(Color.amber) }
             }
             .navigationTitle(Text(kind == "card" ? "savings.card.add" : "savings.holding.add", bundle: #bundle))
@@ -300,7 +330,8 @@ struct AddHoldingSheet: View {
                         let minor = Money.parse(amount, currency: currency, locale: locale) ?? 0
                         let trimmed = name.trimmingCharacters(in: .whitespaces)
                         Task {
-                            if await model.addHolding(name: trimmed, currency: currency, amountMinor: minor, kind: kind) { dismiss() } else { failed = true }
+                            let limitMinor = kind == "card" ? Money.parse(limit, currency: currency, locale: locale) ?? 0 : 0
+                            if await model.addHolding(name: trimmed, currency: currency, amountMinor: minor, kind: kind, creditLimitMinor: limitMinor) { dismiss() } else { failed = true }
                         }
                     }
                     .disabled(name.trimmingCharacters(in: .whitespaces).isEmpty)
@@ -310,5 +341,5 @@ struct AddHoldingSheet: View {
         .interactiveDismissDisabled(isDirty)
     }
 
-    var isDirty: Bool { !name.isEmpty || !amount.isEmpty || currency != "UAH" }
+    var isDirty: Bool { !name.isEmpty || !amount.isEmpty || !limit.isEmpty || currency != "UAH" }
 }

@@ -5,7 +5,7 @@ extension Store {
     /// Invented data for previews, `-fixtures` and the onboarding demo: no real names or cards.
     public static func sample(now: Date = Date(), calendar: Calendar = .current) throws -> Store {
         let store = try Store.inMemory()
-        let card = Account(id: "sample-card", title: "black", maskedPans: "444433******0001", balanceMinor: 2_412_050)
+        let card = Account(id: "sample-card", title: "black", maskedPans: "444433******0001", balanceMinor: 2_412_050, creditLimitMinor: 1_000_000)
         let jar = Account(id: "sample-jar", kind: "jar", title: "Vacation", balanceMinor: 1_800_000)
         try store.save(accounts: [card, jar])
 
@@ -51,7 +51,7 @@ extension Store {
         try store.recordValue(of: cash.id, amountMinor: 35_000, at: calendar.date(byAdding: .day, value: -30, to: today)!)
         try store.save(rates: [NBURate(date: FX.nbuDate(start), currency: "USD", rate: 41.5)])
         try store.addHolding(name: "Cash ₴", currency: "UAH", amountMinor: 520_000, at: start)
-        try store.addHolding(name: "Revolut", currency: "EUR", amountMinor: 85_000, kind: "card", at: start)
+        try store.addHolding(name: "Revolut", currency: "EUR", amountMinor: 85_000, kind: "card", creditLimitMinor: 100_000, at: start)
         let due = { (days: Int) in DueDay.string(calendar.date(byAdding: .day, value: days, to: today)!, calendar: calendar) }
         try store.addDebt(.iOwe, name: "Ostap", amountMinor: 300_000, currency: "UAH", dueDay: due(6), at: start)
         let lent = try store.addDebt(.owedToMe, name: "Marta", amountMinor: 20_000, currency: "USD", dueDay: due(-2), at: start)

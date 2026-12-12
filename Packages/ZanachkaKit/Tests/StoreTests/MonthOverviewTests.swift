@@ -141,6 +141,16 @@ import Testing
         #expect(try s.lastManualEntry()?.categoryKey == "groceries")
     }
 
+    @Test func lastManualEntryPerKind() throws {
+        let s = try store()
+        let cash = try s.addHolding(name: "Cash", currency: "UAH", amountMinor: 0)
+        try s.addManualEntry(from: cash.id, description: "Pay", amountMinor: 100, categoryKey: "salary", kind: "income", at: date(2))
+        try s.addManualEntry(from: cash.id, description: "Bread", amountMinor: 100, categoryKey: "groceries", at: date(6))
+        #expect(try s.lastManualEntry(kind: "income")?.categoryKey == "salary")
+        #expect(try s.lastManualEntry(kind: "expense")?.categoryKey == "groceries")
+        #expect(try s.lastManualEntry(kind: "transfer") == nil)
+    }
+
     @Test func frequentSpendingCountsSpendingOnlyMostFirst() throws {
         let s = try store()
         try s.setCategory("health", for: "2")

@@ -62,7 +62,10 @@ public struct TokenEntryView: View {
             } header: {
                 stepHeader("connect.step3.title")
             } footer: {
-                Text("connect.privacy", bundle: #bundle)
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("connect.privacy", bundle: #bundle)
+                    NotAffiliatedNote()
+                }
             }
             if let error {
                 Section { ConnectionError(error).foregroundStyle(Color.amber) }

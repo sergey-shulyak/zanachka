@@ -184,6 +184,7 @@ private func monthStart(_ offset: Int) -> Date {
         let seen = steps.withLock { $0 }
         #expect(seen.map(\.overallDone) == [0, 1])
         #expect(seen.allSatisfy { $0.overallTotal == 1 })
+        #expect(seen.allSatisfy { if case .older = $0.phase { true } else { false } })
         #expect(try store.cursor(for: "fake-acc").oldest == monthStart(3))
         #expect(try await make(FakeBank(empty: true)).loadOlder() == false)
         #expect(try store.cursor(for: "fake-acc").oldest == monthStart(4))

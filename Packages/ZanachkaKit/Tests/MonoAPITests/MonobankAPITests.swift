@@ -70,3 +70,12 @@ private final class LockingTokens: TokenStore {
         #expect(CurrencyCode.letters(980) == "UAH" && CurrencyCode.letters(840) == "USD")
     }
 }
+
+@Suite struct CreditLimitDecodingTests {
+    @Test func creditLimitPresentAndAbsent() throws {
+        let with = #"{"id":"a","type":"black","currencyCode":980,"balance":12000000,"creditLimit":11000000}"#
+        let without = #"{"id":"a","type":"black","currencyCode":980,"balance":5}"#
+        #expect(try JSONDecoder().decode(MonobankAccount.self, from: Data(with.utf8)).creditLimit == 11_000_000)
+        #expect(try JSONDecoder().decode(MonobankAccount.self, from: Data(without.utf8)).creditLimit == nil)
+    }
+}

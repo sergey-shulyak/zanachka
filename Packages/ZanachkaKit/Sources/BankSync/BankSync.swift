@@ -19,6 +19,8 @@ extension MonobankAPI: MonobankClient {
 public enum SyncPhase: Sendable, Equatable {
     case recent
     case history(MonthKey)
+    /// One month loaded on request, past the first sync.
+    case older(MonthKey)
 }
 
 /// One finished step: its phase with counts inside it, and counts for the whole sync, planned before fetching.
@@ -121,7 +123,7 @@ public actor BankSync {
         let pending = zip(chosen, cursors).filter { ($1.oldest ?? now()) > start }
         var found = false
         let report = { (done: Int) in
-            progress?(SyncStep(phase: .history(target), done: done, total: pending.count, overallDone: done, overallTotal: pending.count))
+            progress?(SyncStep(phase: .older(target), done: done, total: pending.count, overallDone: done, overallTotal: pending.count))
         }
         if !pending.isEmpty { report(0) }
         for (i, (account, cursor)) in pending.enumerated() {
@@ -185,7 +187,7 @@ public actor BankSync {
         info.accounts.map { a in
             Account(
                 id: StableID.account(a.id), kind: "card", title: a.type, currency: CurrencyCode.letters(a.currencyCode),
-                iban: a.iban, maskedPans: (a.maskedPan ?? []).joined(separator: ","), balanceMinor: a.balance)
+                iban: a.iban, maskedPans: (a.maskedPan ?? []).joined(separator: ","), balanceMinor: a.balance, creditLimitMinor: a.creditLimit ?? 0)
         }
             + (info.jars ?? []).map { j in
                 Account(id: StableID.account(j.id), kind: "jar", title: j.title, currency: CurrencyCode.letters(j.currencyCode), balanceMinor: j.balance)

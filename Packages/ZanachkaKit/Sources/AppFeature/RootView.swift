@@ -408,6 +408,7 @@ public struct RootView: View {
                 switch step.phase {
                 case .recent: .recent
                 case .history(let month): .history(month)
+                case .older(let month): .older(month)
                 }
             progress(
                 SyncProgress(stage: stage, done: step.done, total: step.total, overallDone: step.overallDone, overallTotal: step.overallTotal))

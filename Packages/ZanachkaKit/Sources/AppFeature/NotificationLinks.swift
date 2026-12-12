@@ -12,8 +12,13 @@ public final class NotificationLinks: NSObject, UNUserNotificationCenterDelegate
         UNUserNotificationCenter.current().delegate = shared
     }
 
-    public func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse) async {
+    // The completion-handler variant: the async one resumed UIKit's snapshot work off the main thread and aborted.
+    public func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse, withCompletionHandler completionHandler: @escaping () -> Void) {
         let link = response.notification.request.identifier == SyncNotice.identifier ? AppLink.month : AppLink.upcoming
-        await MainActor.run { PendingActions.shared.link = link }
+        nonisolated(unsafe) let done = completionHandler
+        Task { @MainActor in
+            PendingActions.shared.link = link
+            done()
+        }
     }
 }

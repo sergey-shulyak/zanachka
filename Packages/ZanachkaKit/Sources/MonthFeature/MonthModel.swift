@@ -399,9 +399,13 @@ public final class MonthModel: SyncSource {
         (try? await store.perform { try $0.lastManualEntry() }) ?? nil
     }
 
+    func lastManualEntry(kind: String) async -> ManualEntry? {
+        (try? await store.perform { try $0.lastManualEntry(kind: kind) }) ?? nil
+    }
+
     /// Added from the purchase sheet; nil when the database refused it.
-    func addHolding(name: String, currency: String, amountMinor: Int, kind: String = "cash") async -> Holding? {
-        try? await store.perform { try $0.addHolding(name: name, currency: currency, amountMinor: amountMinor, kind: kind) }
+    func addHolding(name: String, currency: String, amountMinor: Int, kind: String = "cash", creditLimitMinor: Int = 0) async -> Holding? {
+        try? await store.perform { try $0.addHolding(name: name, currency: currency, amountMinor: amountMinor, kind: kind, creditLimitMinor: creditLimitMinor) }
     }
 
     /// Saves, then reloads; false when the database refused the change.

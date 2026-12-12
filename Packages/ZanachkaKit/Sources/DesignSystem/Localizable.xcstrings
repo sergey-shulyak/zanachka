@@ -778,6 +778,23 @@
           }
         }
       }
+    },
+    "notAffiliated": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zanachka is an independent app. It is not made by, affiliated with or endorsed by monobank or Universal Bank."
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zanachka – незалежний застосунок. Він не створений monobank чи Universal Bank, не пов'язаний з ними і не схвалений ними."
+          }
+        }
+      }
     }
   }
 }

@@ -185,23 +185,31 @@ struct ItemRow: View {
                 .accessibilityHidden(true)
             let layout = tall ? AnyLayout(VStackLayout(alignment: .leading, spacing: 2)) : AnyLayout(HStackLayout(spacing: 8))
             layout {
-                HStack(spacing: 4) {
-                    Text(item.name).foregroundStyle(Color.ink)
-                    if item.cardType != nil && !item.isManualCard {
-                        Image(systemName: "arrow.triangle.2.circlepath")
+                VStack(alignment: .leading, spacing: 2) {
+                    HStack(spacing: 4) {
+                        Text(item.name).foregroundStyle(Color.ink)
+                        if item.cardType != nil && !item.isManualCard {
+                            Image(systemName: "arrow.triangle.2.circlepath")
+                                .font(.caption)
+                                .foregroundStyle(Color.textSecondary)
+                                .accessibilityLabel(Text("savings.card.synced", bundle: #bundle))
+                        }
+                    }
+                    if item.creditLimitMinor > 0 {
+                        Text("holding.creditLimit.line \(Money(minor: item.creditLimitMinor, currency: item.currency).formatted(locale: locale))", bundle: #bundle)
                             .font(.caption)
                             .foregroundStyle(Color.textSecondary)
-                            .accessibilityLabel(Text("savings.card.synced", bundle: #bundle))
                     }
                 }
                 if !tall { Spacer(minLength: 0) }
                 Text(Money(minor: item.minor, currency: item.currency).formatted(locale: locale))
                     .monospacedDigit()
                     .fontDesign(.rounded)
-                    .foregroundStyle(Color.ink)
+                    .foregroundStyle(item.minor < 0 ? Color.amber : Color.ink)
                     .lineLimit(1)
                     .minimumScaleFactor(0.5)
                     .fixedSize(horizontal: !typeSize.isAccessibilitySize, vertical: false)
+                    .accessibilityLabel(item.minor < 0 ? Text("holding.owes \(Money(minor: -item.minor, currency: item.currency).formatted(locale: locale))", bundle: #bundle) : Text(Money(minor: item.minor, currency: item.currency).formatted(locale: locale)))
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)

@@ -6,12 +6,13 @@ public enum SyncStage: Sendable, Hashable, Codable {
     case starting
     case recent
     case history(MonthKey)
+    case older(MonthKey)
 
     public var title: String {
         switch self {
         case .starting: String(localized: "sync.stage.starting", bundle: .module)
         case .recent: String(localized: "sync.stage.recent", bundle: .module)
-        case .history(let month):
+        case .history(let month), .older(let month):
             String(localized: "sync.stage.history \(month.interval(in: .current).start.formatted(.dateTime.month(.wide)))", bundle: .module)
         }
     }

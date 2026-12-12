@@ -17,9 +17,11 @@ public struct Account: Identifiable, Sendable, Equatable, Codable {
     /// Comma-separated masked card numbers, for transfer detection.
     public var maskedPans = ""
     public var balanceMinor = 0
+    /// The bank's credit line, included in `balanceMinor`; own money is the difference.
+    public var creditLimitMinor = 0
 
     public init(id: String, bank: String = "monobank", kind: String = "card", title: String = "", currency: String = "UAH",
-                iban: String? = nil, maskedPans: String = "", balanceMinor: Int = 0) {
+                iban: String? = nil, maskedPans: String = "", balanceMinor: Int = 0, creditLimitMinor: Int = 0) {
         self.id = id
         self.bank = bank
         self.kind = kind
@@ -28,6 +30,20 @@ public struct Account: Identifiable, Sendable, Equatable, Codable {
         self.iban = iban
         self.maskedPans = maskedPans
         self.balanceMinor = balanceMinor
+        self.creditLimitMinor = creditLimitMinor
+    }
+}
+
+extension Account {
+    /// Exports from before credit limits have no such key.
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.init(
+            id: try c.decode(String.self, forKey: .id), bank: try c.decode(String.self, forKey: .bank),
+            kind: try c.decode(String.self, forKey: .kind), title: try c.decode(String.self, forKey: .title),
+            currency: try c.decode(String.self, forKey: .currency), iban: try c.decodeIfPresent(String.self, forKey: .iban),
+            maskedPans: try c.decode(String.self, forKey: .maskedPans), balanceMinor: try c.decode(Int.self, forKey: .balanceMinor),
+            creditLimitMinor: try c.decodeIfPresent(Int.self, forKey: .creditLimitMinor) ?? 0)
     }
 }
 
@@ -122,6 +138,8 @@ public struct Holding: Identifiable, Sendable, Equatable, Codable {
     public var createdAt = Date(timeIntervalSince1970: 0)
     /// cash or card.
     public var kind = "cash"
+    /// A card's credit line, included in its typed balance.
+    public var creditLimitMinor = 0
 }
 
 extension Holding {
@@ -131,7 +149,8 @@ extension Holding {
         self.init(
             id: try c.decode(String.self, forKey: .id), name: try c.decode(String.self, forKey: .name),
             currency: try c.decode(String.self, forKey: .currency), createdAt: try c.decode(Date.self, forKey: .createdAt),
-            kind: try c.decodeIfPresent(String.self, forKey: .kind) ?? "cash")
+            kind: try c.decodeIfPresent(String.self, forKey: .kind) ?? "cash",
+            creditLimitMinor: try c.decodeIfPresent(Int.self, forKey: .creditLimitMinor) ?? 0)
     }
 }
 
@@ -776,6 +795,15 @@ package func migrate(_ database: any DatabaseWriter, upTo version: String? = nil
             """)
         try db.execute(sql: #"ALTER TABLE "manualEntries" ADD COLUMN "toHoldingID" TEXT"#)
         try db.execute(sql: #"ALTER TABLE "manualEntries" ADD COLUMN "createdAt" TEXT"#)
+    }
+    migrator.registerMigration("v19") { db in
+        // Additive with a default, so devices on the older schema keep syncing.
+        try db.execute(sql: """
+            ALTER TABLE "accounts" ADD COLUMN "creditLimitMinor" INTEGER NOT NULL ON CONFLICT REPLACE DEFAULT 0
+            """)
+        try db.execute(sql: """
+            ALTER TABLE "holdings" ADD COLUMN "creditLimitMinor" INTEGER NOT NULL ON CONFLICT REPLACE DEFAULT 0
+            """)
     }
     if let version { try migrator.migrate(database, upTo: version) } else { try migrator.migrate(database) }
 }

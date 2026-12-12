@@ -19,4 +19,11 @@ import UserNotifications
         #expect(SyncNotice.choose(success: true, inBackground: true, status: .denied) == nil)
         #expect(SyncNotice.choose(success: false, inBackground: true, status: .notDetermined) == nil)
     }
+
+    @Test func noNoticeWhenTheSystemTaskCarriedTheSyncToItsEnd() {
+        #expect(SyncNotice.choose(success: true, inBackground: true, status: .authorized, carriedByTask: true) == nil)
+        #expect(SyncNotice.choose(success: false, inBackground: true, status: .authorized, carriedByTask: true) == nil)
+        #expect(SyncNotice.choose(success: true, inBackground: true, status: .authorized, carriedByTask: false) == .finished)
+        #expect(SyncNotice.choose(success: false, inBackground: true, status: .authorized, carriedByTask: false) == .stopped)
+    }
 }

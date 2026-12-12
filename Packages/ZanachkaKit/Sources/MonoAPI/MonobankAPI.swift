@@ -7,6 +7,8 @@ public struct MonobankAccount: Decodable, Equatable, Sendable {
     public var maskedPan: [String]?
     public var iban: String?
     public var balance: Int
+    /// Minor units; absent on accounts without a credit line.
+    public var creditLimit: Int?
 }
 
 public struct MonobankJar: Decodable, Equatable, Sendable {

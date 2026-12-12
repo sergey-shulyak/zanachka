@@ -1,6 +1,23 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "entry.newHolding.creditLimit" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Credit limit (optional)"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Кредитний ліміт (необов’язково)"
+          }
+        }
+      }
+    },
     "budget.amount" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1017,6 +1034,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Категорії"
+          }
+        }
+      }
+    },
+    "month.categoriesHeader" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Spending by category"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Витрати за категоріями"
           }
         }
       }
@@ -3804,6 +3838,40 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Старіших платежів у monobank немає"
+          }
+        }
+      }
+    },
+    "month.syncing.older %@ %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Loading %1$@… %2$@"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Завантажуємо %1$@… %2$@"
+          }
+        }
+      }
+    },
+    "entry.amount.missing" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Enter an amount"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Введіть суму"
           }
         }
       }

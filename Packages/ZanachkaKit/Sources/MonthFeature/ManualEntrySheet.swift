@@ -26,6 +26,10 @@ struct ManualEntrySheet: View {
     @State private var category: String?
     @State private var date = Date()
     @State private var initial: String?
+    @State private var lastCategory = [Kind: String]()
+    @State private var flagged = Set<Field>()
+    @State private var refocus = 0
+    @State private var saving = false
     @State private var addingHolding = false
     @Environment(\.dismiss) private var dismiss
     @Environment(\.locale) private var locale
@@ -34,6 +38,18 @@ struct ManualEntrySheet: View {
     enum Kind: String, CaseIterable, Identifiable {
         case expense, income, transfer
         var id: String { rawValue }
+    }
+
+    /// What a tap on Save found missing.
+    enum Field { case amount, to, category }
+
+    /// The category a new entry of this kind starts with: the last one used for it, else the generic one.
+    static func defaultCategory(for kind: Kind, last: String?) -> String? {
+        switch kind {
+        case .transfer: nil
+        case .expense: last.flatMap { CategoryStyle.expenseKeys.contains($0) ? $0 : nil } ?? "other"
+        case .income: last.flatMap { BuiltInCategory.income.contains($0) ? $0 : nil } ?? "otherIncome"
+        }
     }
 
     /// Coins without a price in hryvnias cannot be counted here.
@@ -62,7 +78,9 @@ struct ManualEntrySheet: View {
                     .listRowBackground(Color.clear)
                     .listRowInsets(EdgeInsets())
                 }
-                AmountEntry(Text("entry.amount", bundle: #bundle), text: $amount, currency: currency, autofocus: editing == nil)
+                AmountEntry(Text("entry.amount", bundle: #bundle), text: $amount, currency: currency, autofocus: editing == nil, refocus: refocus) {
+                    if flagged.contains(.amount) { Text("entry.amount.missing", bundle: #bundle).foregroundStyle(Color.amber) }
+                }
                 if kind != .transfer {
                     Section {
                         TextField(text: $description) { Text("entry.description", bundle: #bundle) }
@@ -88,7 +106,7 @@ struct ManualEntrySheet: View {
                                 Text(verbatim: h.name).tag(Optional(h.id))
                             }
                         } label: {
-                            Text("entry.to", bundle: #bundle)
+                            Text("entry.to", bundle: #bundle).foregroundStyle(flagged.contains(.to) ? Color.amber : Color.primary)
                         }
                         .pickerStyle(navigationLinkAt: typeSize)
                     }
@@ -103,7 +121,7 @@ struct ManualEntrySheet: View {
                                 Label(CategoryStyle.name(key), systemImage: CategoryStyle.symbol(key)).tag(Optional(key))
                             }
                         } label: {
-                            Text("entry.category", bundle: #bundle)
+                            Text("entry.category", bundle: #bundle).foregroundStyle(flagged.contains(.category) ? Color.amber : Color.primary)
                         }
                         .pickerStyle(navigationLinkAt: typeSize)
                     }
@@ -125,7 +143,13 @@ struct ManualEntrySheet: View {
             }
             ToolbarItem(placement: .confirmationAction) {
                 Button(role: .confirm) { save() }
-                    .disabled(!canSave)
+                    .disabled(saving)
+            }
+        }
+        .onChange(of: snapshot) { flagged = [] }
+        .onChange(of: kind) {
+            if kind != .transfer, category.map({ !categoryKeys.contains($0) }) ?? true {
+                category = Self.defaultCategory(for: kind, last: lastCategory[kind])
             }
         }
         .navigationDestination(isPresented: $addingHolding) {
@@ -147,11 +171,13 @@ struct ManualEntrySheet: View {
                 category = editing.categoryKey
                 date = editing.occurredAt
             } else {
-                // The last purchase's holding and category; a new user starts in hryvnias with no category picked.
+                // The last purchase's holding, and the last category per kind; a new user starts in hryvnias with "Other".
                 let last = await model.lastManualEntry()
                 let usable = list.filter { !Self.isUnpriced($0.currency) }
                 holdingID = usable.first { $0.id == last?.holdingID }?.id ?? usable.first { $0.currency == "UAH" }?.id ?? usable.first?.id ?? Self.newCash
-                category = last.flatMap { $0.kind == "expense" ? $0.categoryKey : nil }.flatMap { CategoryStyle.expenseKeys.contains($0) ? $0 : nil }
+                lastCategory[.expense] = await model.lastManualEntry(kind: "expense")?.categoryKey
+                lastCategory[.income] = await model.lastManualEntry(kind: "income")?.categoryKey
+                category = Self.defaultCategory(for: .expense, last: lastCategory[.expense])
             }
             holdings = list
             initial = snapshot
@@ -184,12 +210,16 @@ struct ManualEntrySheet: View {
         Money.parse(amount, currency: currency, locale: locale).flatMap { $0 > 0 ? $0 : nil }
     }
 
-    var canSave: Bool {
-        guard holdingID != nil, minor != nil else { return false }
-        return switch kind {
-        case .transfer: holdingID != Self.newCash && toHoldingID != nil && toHoldingID != holdingID
-        default: category != nil
+    /// What is missing or invalid; Save stays enabled and points at these instead.
+    var problems: Set<Field> {
+        var found = Set<Field>()
+        if minor == nil { found.insert(.amount) }
+        if kind == .transfer {
+            if holdingID == Self.newCash || toHoldingID == nil || toHoldingID == holdingID { found.insert(.to) }
+        } else if category == nil {
+            found.insert(.category)
         }
+        return found
     }
 
     var snapshot: String { [kind.rawValue, holdingID ?? "", toHoldingID ?? "", description, amount, category ?? "", "\(date.timeIntervalSince1970)"].joined(separator: "|") }
@@ -197,7 +227,13 @@ struct ManualEntrySheet: View {
     var isDirty: Bool { initial.map { $0 != snapshot } ?? false }
 
     func save() {
-        guard let holdingID, let minor, canSave else { return }
+        let found = problems
+        guard found.isEmpty, let holdingID, let minor else {
+            flagged = found
+            if found.contains(.amount) { refocus += 1 }
+            return
+        }
+        saving = true
         let text = kind == .transfer ? "" : description.trimmingCharacters(in: .whitespaces)
         let key = kind == .transfer ? nil : category
         let to = kind == .transfer ? toHoldingID : nil
@@ -205,6 +241,7 @@ struct ManualEntrySheet: View {
             var from = holdingID
             if from == Self.newCash {
                 guard let cash = await model.addHolding(name: String(localized: "entry.cash", bundle: .module), currency: "UAH", amountMinor: 0) else {
+                    saving = false
                     return failed = true
                 }
                 from = cash.id
@@ -215,7 +252,7 @@ struct ManualEntrySheet: View {
             } else {
                 await model.addManualEntry(from: from, description: text, amountMinor: minor, categoryKey: key, kind: kind.rawValue, to: to, at: date)
             }
-            guard saved else { return failed = true }
+            guard saved else { saving = false; return failed = true }
             if let done { done() } else { dismiss() }
         }
     }
@@ -229,6 +266,7 @@ struct NewHoldingStep: View {
     @State private var kind = "cash"
     @State private var currency = "UAH"
     @State private var amount = ""
+    @State private var limit = ""
     @State private var failed = false
     @Environment(\.dismiss) private var dismiss
     @Environment(\.locale) private var locale
@@ -252,6 +290,9 @@ struct NewHoldingStep: View {
                 }
                 .pickerStyle(navigationLinkAt: typeSize)
                 AmountRow(Text("entry.newHolding.amount", bundle: #bundle), text: $amount, currency: currency)
+                if kind == "card" {
+                    AmountRow(Text("entry.newHolding.creditLimit", bundle: #bundle), text: $limit, currency: currency)
+                }
             } footer: {
                 if failed { Text("save.failed", bundle: #bundle).foregroundStyle(Color.amber) }
             }
@@ -262,8 +303,9 @@ struct NewHoldingStep: View {
             ToolbarItem(placement: .confirmationAction) {
                 Button(role: .confirm) {
                     let minor = Money.parse(amount, currency: currency, locale: locale) ?? 0
+                    let limitMinor = kind == "card" ? Money.parse(limit, currency: currency, locale: locale) ?? 0 : 0
                     Task {
-                        guard let h = await model.addHolding(name: trimmed, currency: currency, amountMinor: minor, kind: kind) else { return failed = true }
+                        guard let h = await model.addHolding(name: trimmed, currency: currency, amountMinor: minor, kind: kind, creditLimitMinor: limitMinor) else { return failed = true }
                         added(h)
                         dismiss()
                     }

@@ -130,9 +130,11 @@ import SyncActivity
             }
             // The task ends once, after the notice is queued; an expired one ends first, as the system is about to stop the app.
             if wasExpired { finishing?.setTaskCompleted(success: success) }
+            // The system shows its own banner when a task it kept alive ends; an expired one or none leaves the notice to us.
+            let carriedByTask = finishing != nil && !wasExpired
             if inBackground {
                 Task {
-                    await SyncNotice.post(success: success, inBackground: true)
+                    await SyncNotice.post(success: success, inBackground: true, carriedByTask: carriedByTask)
                     if !wasExpired { finishing?.setTaskCompleted(success: success) }
                 }
             } else if !wasExpired {

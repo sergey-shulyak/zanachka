@@ -184,8 +184,8 @@ public struct Store: Sendable {
     // MARK: Holdings and manual entries
 
     @discardableResult
-    public func addHolding(name: String, currency: String, amountMinor: Int, kind: String = "cash", at date: Date = Date()) throws -> Holding {
-        let h = Holding(id: UUID().uuidString, name: name, currency: currency, createdAt: date, kind: kind)
+    public func addHolding(name: String, currency: String, amountMinor: Int, kind: String = "cash", creditLimitMinor: Int = 0, at date: Date = Date()) throws -> Holding {
+        let h = Holding(id: UUID().uuidString, name: name, currency: currency, createdAt: date, kind: kind, creditLimitMinor: creditLimitMinor)
         try database.write { db in
             try Holding.insert { h }.execute(db)
             try HoldingValue.insert { HoldingValue(id: UUID().uuidString, holdingID: h.id, amountMinor: amountMinor, recordedAt: date) }.execute(db)
@@ -229,6 +229,11 @@ public struct Store: Sendable {
     /// The latest purchase typed by hand; the next one starts from its holding and category.
     public func lastManualEntry() throws -> ManualEntry? {
         try database.read { try ManualEntry.order { $0.occurredAt.desc() }.limit(1).fetchOne($0) }
+    }
+
+    /// The latest typed entry of one kind, for its default category.
+    public func lastManualEntry(kind: String) throws -> ManualEntry? {
+        try database.read { try ManualEntry.where { $0.kind.eq(kind) }.order { $0.occurredAt.desc() }.limit(1).fetchOne($0) }
     }
 
     /// The amount goes back to the holding.

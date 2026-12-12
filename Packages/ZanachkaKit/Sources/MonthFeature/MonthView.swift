@@ -10,6 +10,8 @@ public struct MonthView: View {
     @State private var action: RowAction?
     /// The lobe tapped on the rosette; the centre follows it.
     @State private var lobe: String?
+    /// The legend chip tapped; its fins stay lit and the centre shows its total.
+    @State private var group: CategoryFamily?
     /// The month whose rosette last drew in; a switch plays it again, scrolling back to the header does not.
     @State private var drawnMonth: MonthKey?
     /// The header page under the finger; the month follows it once the page settles.
@@ -40,7 +42,7 @@ public struct MonthView: View {
             if let o = model.overview {
                 WalletSection {
                     MonthHeader(
-                        months: model.pageMonths, shown: model.month, pages: model.pages, page: $page, selection: $lobe,
+                        months: model.pageMonths, shown: model.month, pages: model.pages, page: $page, selection: $lobe, group: $group,
                         width: rowWidth, drawnMonth: drawnMonth, sync: rosetteSync,
                         syncProgress: model.syncProgress,
                         pull: canPull || launched ? pull : 0, launched: launched, onPull: canPull ? { Task { await model.pullToSync() } } : nil,
@@ -128,7 +130,7 @@ public struct MonthView: View {
                         TopCategories(categories: o.categories, namespace: categories)
                             .listRowBackground(marginReader)
                     } header: {
-                        Text("month.categories", bundle: #bundle)
+                        Text("month.categoriesHeader", bundle: #bundle)
                     }
                     WalletSection { HistoryChart(history: o.history) } header: { Text("month.history", bundle: #bundle) }
                 } else {
@@ -203,6 +205,7 @@ public struct MonthView: View {
         .paymentActions($action, model: model)
         .onChange(of: model.month, initial: true) {
             lobe = nil
+            group = nil
             page = model.month
         }
         .sensoryFeedback(.selection, trigger: model.month)
@@ -222,7 +225,7 @@ public struct MonthView: View {
                 }
             }
         }
-        .onChange(of: model.syncProgress == nil) { _, idle in if !idle { lobe = nil } }
+        .onChange(of: model.syncProgress == nil) { _, idle in if !idle { lobe = nil; group = nil } }
     }
 
     /// A card row's background that reports the list's side margin; the header row has none to read.
@@ -304,6 +307,7 @@ struct MonthHeader: View {
     let pages: [MonthKey: MonthPage]
     @Binding var page: MonthKey?
     @Binding var selection: String?
+    @Binding var group: CategoryFamily?
     /// The header row's width.
     var width: CGFloat
     var drawnMonth: MonthKey?
@@ -332,6 +336,7 @@ struct MonthHeader: View {
     var inset: CGFloat { max(0, (width - side) / 2) }
     var rosette: RosetteGeometry { pages[shown]?.rosette ?? Self.blank }
     var lobe: RosetteGeometry.Lobe? { rosette.lobes.first { $0.key == selection } }
+    var groupTotal: RosetteGeometry.FamilyTotal? { group.flatMap { rosette.total(of: $0) } }
     /// How far the list is pulled before letting go syncs.
     nonisolated static let trigger: CGFloat = 90
     var ready: Bool { pull >= Self.trigger }
@@ -349,8 +354,11 @@ struct MonthHeader: View {
                     .animation(Motion.quick.unless(reduceMotion), value: pull == 0)
                 centre
             }
-            if !rosette.lobes.isEmpty { RosetteLegend(rosette) }
+            if !rosette.lobes.isEmpty { RosetteLegend(rosette, selection: $group) }
         }
+        // A fin and a group are one choice: the latest tap wins.
+        .onChange(of: selection) { if selection != nil { group = nil } }
+        .onChange(of: group) { if group != nil { selection = nil } }
         .sensoryFeedback(.impact(weight: .medium, intensity: 1), trigger: ready) { _, new in new }
         .sensoryFeedback(.impact(weight: .light, intensity: 0.6), trigger: ready) { old, _ in old }
         .frame(maxWidth: .infinity)
@@ -393,7 +401,7 @@ struct MonthHeader: View {
         let side = side
         return ZStack {
             if isShown {
-                RosetteView(geometry, selection: $selection, drawsIn: drawnMonth != month, sync: sync, pullTurn: pullTurn, onDraw: { onDraw(month) })
+                RosetteView(geometry, selection: $selection, highlight: group, drawsIn: drawnMonth != month, sync: sync, pullTurn: pullTurn, onDraw: { onDraw(month) })
                     .opacity(geometry.lobes.isEmpty ? 0.35 : 1)
                     // While syncing the centre speaks for the rosette: "Syncing, 40%".
                     .accessibilityHidden(geometry.lobes.isEmpty || syncPercent != nil)
@@ -462,7 +470,11 @@ struct MonthHeader: View {
     private var centre: some View {
         let spent = pages[shown]?.spentMinor ?? 0
         return VStack(spacing: 4) {
-            if let lobe {
+            if let groupTotal {
+                Text(groupTotal.family.name)
+                    .font(.subheadline.weight(.medium))
+                    .foregroundStyle(groupTotal.family.ink)
+            } else if let lobe {
                 Label { Text(CategoryStyle.name(lobe.key)) } icon: { Image(systemName: CategoryStyle.symbol(lobe.key)) }
                     .font(.subheadline.weight(.medium))
                     .foregroundStyle(CategoryStyle.ink(lobe.key))
@@ -471,7 +483,7 @@ struct MonthHeader: View {
                     .font(.subheadline)
                     .foregroundStyle(Color.ink.opacity(0.85))
             }
-            let amount = lobe?.spentMinor ?? spent
+            let amount = groupTotal?.spentMinor ?? lobe?.spentMinor ?? spent
             Text(Money.uah(amount).formatted(locale: locale))
                 .contentTransition(.numericText(value: Double(amount)))
                 .font(.amount())
@@ -481,7 +493,9 @@ struct MonthHeader: View {
                 .lineLimit(1)
                 .foregroundStyle(Color.ink)
             Group {
-                if let lobe {
+                if let groupTotal {
+                    Text(groupTotal.shareText(locale: locale))
+                } else if let lobe {
                     Text(lobe.shareText(locale: locale))
                     Text(lobe.deltaText(locale: locale))
                 } else if let income = rosette.incomeText(locale: locale) {
@@ -497,10 +511,11 @@ struct MonthHeader: View {
         // Glass so the rosette refracts through the total; an agreed exception to glass on navigation only.
         .glassEffect(.regular, in: .rect(cornerRadius: 18))
         .contentShape(.rect(cornerRadius: 18))
-        .onTapGesture { selection = nil }
+        .onTapGesture { selection = nil; group = nil }
         // With no lobe picked, taps and swipes reach the pages under the label.
-        .allowsHitTesting(selection != nil)
+        .allowsHitTesting(selection != nil || group != nil)
         .animation(Motion.quick.unless(reduceMotion), value: selection)
+        .animation(Motion.quick.unless(reduceMotion), value: group)
         .animation(Motion.value.unless(reduceMotion), value: spent)
         .accessibilityElement(children: .combine)
         // Stays in place across months, so VoiceOver keeps its focus while adjusting.
@@ -717,7 +732,7 @@ public struct DayRow: View {
     let month = MonthKey(year: 2026, month: 12)
     List {
         MonthHeader(
-            months: [month.shifted(-1), month], shown: month, pages: [month: page], page: .constant(month), selection: $lobe,
+            months: [month.shifted(-1), month], shown: month, pages: [month: page], page: .constant(month), selection: $lobe, group: .constant(nil),
             width: 402, sync: .turning, syncProgress: SyncProgress(stage: .recent, overallDone: 2, overallTotal: 5))
     }
 }
@@ -798,6 +813,9 @@ struct UpdateNote: View {
             let name = month.interval(in: .current).start.formatted(.dateTime.month(.wide))
             Text("month.syncing.history \(name) \(percent)", bundle: #bundle)
             Text("month.syncing.history.note", bundle: #bundle)
+        case .older(let month):
+            let name = month.interval(in: .current).start.formatted(.dateTime.month(.wide))
+            Text("month.syncing.older \(name) \(percent)", bundle: #bundle)
         }
     }
 }

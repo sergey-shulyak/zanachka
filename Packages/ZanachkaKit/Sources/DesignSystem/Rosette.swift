@@ -13,6 +13,8 @@ public struct RosetteGeometry: Sendable, Equatable {
         public let comparedRange: ClosedRange<Date>?
         /// Of the month's categorised spending, 0…1.
         public let share: Double
+        /// Nil for a key that is income.
+        public let family: CategoryFamily?
         let angle: Double
         let halfWidth: Double
         let reach: Double
@@ -46,6 +48,7 @@ public struct RosetteGeometry: Sendable, Equatable {
             let share = Double(c.spentMinor) / total
             return Lobe(
                 key: c.key, spentMinor: c.spentMinor, previousMinor: c.previousMinor, comparedRange: comparedRange, share: share,
+                family: CategoryFamily(key: c.key),
                 angle: angle, halfWidth: halfWidth, reach: reach,
                 lines: Self.lines(angle: angle, halfWidth: halfWidth, reach: reach),
                 outline: Self.outline(angle: angle, halfWidth: halfWidth, reach: reach),
@@ -140,16 +143,41 @@ extension RosetteGeometry.Lobe {
     }
 }
 
+extension RosetteGeometry.FamilyTotal {
+    /// "29% of spending".
+    public func shareText(locale: Locale) -> String {
+        String(localized: "rosette.share \(share.formatted(.percent.precision(.fractionLength(0)).locale(locale)))", bundle: .module)
+    }
+}
+
 extension RosetteGeometry {
     /// "64% of income".
     public func incomeText(locale: Locale) -> String? {
         incomeShare.map { String(localized: "rosette.income \($0.formatted(.percent.precision(.fractionLength(0)).locale(locale)))", bundle: .module) }
     }
 
+    /// One family's spending: what its chips and the centre card show.
+    public struct FamilyTotal: Sendable, Equatable {
+        public let family: CategoryFamily
+        public let spentMinor: Int
+        /// Of the month's categorised spending, 0…1.
+        public let share: Double
+    }
+
+    /// Totals per family in lobe order, each once.
+    public var familyTotals: [FamilyTotal] {
+        families.map { family in
+            let members = lobes.filter { $0.family == family }
+            return FamilyTotal(family: family, spentMinor: members.map(\.spentMinor).reduce(0, +), share: members.map(\.share).reduce(0, +))
+        }
+    }
+
+    public func total(of family: CategoryFamily) -> FamilyTotal? { familyTotals.first { $0.family == family } }
+
     /// Families in lobe order, each once.
     public var families: [CategoryFamily] {
         var seen: [CategoryFamily] = []
-        for lobe in lobes { if let f = CategoryFamily(key: lobe.key), !seen.contains(f) { seen.append(f) } }
+        for lobe in lobes { if let f = lobe.family, !seen.contains(f) { seen.append(f) } }
         return seen
     }
 }
@@ -168,6 +196,7 @@ public enum RosetteSync: Sendable, Equatable {
 public struct RosetteView: View {
     let geometry: RosetteGeometry
     let selection: Binding<String?>?
+    let highlight: CategoryFamily?
     let drawsIn: Bool
     let sync: RosetteSync
     let pullTurn: Double
@@ -179,11 +208,12 @@ public struct RosetteView: View {
     @Environment(\.locale) private var locale
 
     public init(
-        _ geometry: RosetteGeometry, selection: Binding<String?>? = nil, drawsIn: Bool = true, sync: RosetteSync = .none,
+        _ geometry: RosetteGeometry, selection: Binding<String?>? = nil, highlight: CategoryFamily? = nil, drawsIn: Bool = true, sync: RosetteSync = .none,
         pullTurn: Double = 0, onDraw: @escaping () -> Void = {}
     ) {
         self.geometry = geometry
         self.selection = selection
+        self.highlight = highlight
         self.drawsIn = drawsIn
         self.sync = sync
         self.pullTurn = pullTurn
@@ -194,7 +224,7 @@ public struct RosetteView: View {
 
     public var body: some View {
         RosetteDrawing(
-            geometry: shown, selection: sync == .none ? selection : nil, sync: sync, pullTurn: pullTurn,
+            geometry: shown, selection: sync == .none ? selection : nil, highlight: highlight, sync: sync, pullTurn: pullTurn,
             startsDrawn: reduceMotion || !(drawsIn || replay > 0)
         )
             .id(replay)
@@ -213,6 +243,7 @@ public struct RosetteView: View {
 struct RosetteDrawing: View {
     let geometry: RosetteGeometry
     let selection: Binding<String?>?
+    let highlight: CategoryFamily?
     let sync: RosetteSync
     /// Degrees from the pull, on top of the sync pose.
     let pullTurn: Double
@@ -239,9 +270,10 @@ struct RosetteDrawing: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.locale) private var locale
 
-    init(geometry: RosetteGeometry, selection: Binding<String?>?, sync: RosetteSync = .none, pullTurn: Double = 0, startsDrawn: Bool) {
+    init(geometry: RosetteGeometry, selection: Binding<String?>?, highlight: CategoryFamily? = nil, sync: RosetteSync = .none, pullTurn: Double = 0, startsDrawn: Bool) {
         self.geometry = geometry
         self.selection = selection
+        self.highlight = highlight
         self.sync = sync
         self.pullTurn = pullTurn
         _progress = State(initialValue: startsDrawn ? 1 : 0)
@@ -333,13 +365,14 @@ struct RosetteDrawing: View {
             GuideShape(path: geometry.guide, progress: progress)
                 .stroke(Color.accent.opacity(0.45), lineWidth: 0.6)
             ForEach(Array(geometry.lobes.enumerated()), id: \.element.key) { i, lobe in
-                LobeLayer(lobe: lobe, index: i, count: geometry.lobes.count, progress: progress, wave: waves, selected: selected, breath: pose.breath(i))
+                LobeLayer(lobe: lobe, index: i, count: geometry.lobes.count, progress: progress, wave: waves, selected: selected, group: highlight, breath: pose.breath(i))
                     .equatable()
                     .transition(.opacity)
             }
         }
         .animation(Motion.reveal.unless(reduceMotion), value: geometry)
-        .animation(Motion.quick, value: selected)
+        .animation(Motion.quick.unless(reduceMotion), value: selected)
+        .animation(Motion.quick.unless(reduceMotion), value: highlight)
         // No drawingGroup: flattened, every sync frame re-stroked all fins; unflattened, the turn stays a transform.
     }
 
@@ -349,7 +382,7 @@ struct RosetteDrawing: View {
             Image(systemName: CategoryStyle.symbol(lobe.key))
                 .font(.system(size: side * 0.045, weight: .semibold))
                 .foregroundStyle(CategoryStyle.ink(lobe.key))
-                .opacity(!symbolsShown ? 0 : selected == nil || selected == lobe.key ? 1 : 0.25)
+                .opacity(!symbolsShown ? 0 : (selected == nil || selected == lobe.key) && (highlight == nil || highlight == lobe.family) ? 1 : 0.25)
                 // The rosette's turn carries the position round with the fin; this keeps the glyph upright.
                 .rotationEffect(.degrees(-(turn + pose.turn + (spinStart == nil ? pullTurn : 0))))
                 .position(center)
@@ -431,11 +464,12 @@ struct LobeLayer: View, Equatable {
     let progress: Double
     let wave: Double
     let selected: String?
+    var group: CategoryFamily?
     var breath = 1.0
 
     var body: some View {
         let ink = CategoryStyle.ink(lobe.key)
-        let dimmed = selected != nil && selected != lobe.key
+        let dimmed = (selected != nil && selected != lobe.key) || (group != nil && group != lobe.family)
         ZStack {
             if selected == lobe.key {
                 LobeShape(lobe: lobe, index: index, count: count, progress: progress, wave: wave, breath: breath, outlined: true)
@@ -449,7 +483,7 @@ struct LobeLayer: View, Equatable {
     // Compares the lobe's numbers, not its paths, which follow from them.
     nonisolated static func == (a: Self, b: Self) -> Bool {
         a.lobe.key == b.lobe.key && a.lobe.angle == b.lobe.angle && a.lobe.halfWidth == b.lobe.halfWidth && a.lobe.reach == b.lobe.reach
-            && a.index == b.index && a.count == b.count && a.progress == b.progress && a.wave == b.wave && a.selected == b.selected && a.breath == b.breath
+            && a.index == b.index && a.count == b.count && a.progress == b.progress && a.wave == b.wave && a.selected == b.selected && a.group == b.group && a.breath == b.breath
     }
 }
 
@@ -594,30 +628,100 @@ struct BoxedPath: Shape {
     }
 }
 
-/// Which colour is which family; colour is never the only way to tell, so VoiceOver skips it.
+/// Which colour is which family; a chip highlights its family's fins and puts its total in the centre.
 public struct RosetteLegend: View {
-    let families: [CategoryFamily]
+    let totals: [RosetteGeometry.FamilyTotal]
+    let selection: Binding<CategoryFamily?>?
     @ScaledMetric(relativeTo: .caption) private var dot = 8.0
+    @Environment(\.locale) private var locale
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    public init(_ geometry: RosetteGeometry) { families = geometry.families }
+    public init(_ geometry: RosetteGeometry, selection: Binding<CategoryFamily?>? = nil) {
+        totals = geometry.familyTotals
+        self.selection = selection
+    }
 
     public var body: some View {
-        ViewThatFits {
-            HStack(spacing: 12) { items }
-            VStack(alignment: .leading, spacing: 4) { items }
-        }
+        // One centred row; only the chips that don't fit wrap onto the next.
+        ChipRows { items }
         .font(.caption)
         .foregroundStyle(Color.textSecondary)
-        .accessibilityHidden(true)
+        // Without a binding the chips are only a key to the colours; VoiceOver has the fins.
+        .accessibilityHidden(selection == nil)
     }
 
     private var items: some View {
-        ForEach(families, id: \.self) { family in
-            HStack(spacing: 4) {
+        ForEach(totals, id: \.family) { total in
+            let family = total.family
+            let isSelected = selection?.wrappedValue == family
+            let chip = HStack(spacing: 4) {
                 Circle().fill(family.ink).frame(width: dot, height: dot)
                 Text(family.name)
             }
+            if let selection {
+                Button {
+                    withAnimation(Motion.quick.unless(reduceMotion)) { selection.wrappedValue = isSelected ? nil : family }
+                } label: {
+                    chip
+                        .padding(.horizontal, 8)
+                        // HIG: a 44 pt tall target, though the chip itself stays a caption.
+                        .frame(minHeight: 44)
+                        .background { if isSelected { Capsule().fill(family.ink.opacity(0.14)).overlay(Capsule().stroke(family.ink, lineWidth: 1)).padding(.vertical, 6) } }
+                        .foregroundStyle(isSelected ? Color.ink : Color.textSecondary)
+                        .fontWeight(isSelected ? .semibold : .regular)
+                        .contentShape(.rect)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(Text("\(family.name), \(Money.uah(total.spentMinor).formatted(locale: locale)), \(total.shareText(locale: locale))"))
+                .accessibilityAddTraits(isSelected ? .isSelected : [])
+            } else {
+                chip.padding(.horizontal, 6)
+            }
         }
+    }
+}
+
+/// Centred rows: as many chips as fit on each, the rest wrap below.
+struct ChipRows: Layout {
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let rows = arrange(subviews, width: proposal.width ?? .infinity)
+        return CGSize(width: rows.map(\.width).max() ?? 0, height: rows.reduce(0) { $0 + $1.height })
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        var y = bounds.minY
+        for row in arrange(subviews, width: bounds.width) {
+            var x = bounds.midX - row.width / 2
+            for (index, size) in row.items {
+                subviews[index].place(at: CGPoint(x: x, y: y + (row.height - size.height) / 2), proposal: ProposedViewSize(size))
+                x += size.width
+            }
+            y += row.height
+        }
+    }
+
+    private struct Row {
+        var items: [(Int, CGSize)] = []
+        var width: CGFloat = 0
+        var height: CGFloat = 0
+    }
+
+    private func arrange(_ subviews: Subviews, width: CGFloat) -> [Row] {
+        var rows: [Row] = []
+        var row = Row()
+        for index in subviews.indices {
+            var size = subviews[index].sizeThatFits(.unspecified)
+            size.width = min(size.width, width)
+            if !row.items.isEmpty && row.width + size.width > width {
+                rows.append(row)
+                row = Row()
+            }
+            row.items.append((index, size))
+            row.width += size.width
+            row.height = max(row.height, size.height)
+        }
+        if !row.items.isEmpty { rows.append(row) }
+        return rows
     }
 }
 

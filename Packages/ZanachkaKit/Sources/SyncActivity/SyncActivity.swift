@@ -21,7 +21,7 @@ public struct SyncActivityState: Sendable, Hashable, Codable {
         return switch stage {
         case .starting: "link"
         case .recent: "arrow.down.circle"
-        case .history: "clock.arrow.circlepath"
+        case .history, .older: "clock.arrow.circlepath"
         }
     }
 }

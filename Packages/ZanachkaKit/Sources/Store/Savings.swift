@@ -7,8 +7,11 @@ public struct SavingsOverview: Sendable, Equatable {
     public struct Item: Sendable, Equatable, Identifiable {
         public var id: String
         public var name: String
+        /// Own money: the balance minus the credit line; negative when credit is used.
         public var minor: Int
         public var currency: String
+        /// The bank's credit line behind the balance; 0 when none.
+        public var creditLimitMinor = 0
         /// monobank's card type, e.g. fop; nil for jars, holdings and other banks.
         public var cardType: String?
         public var investmentKind: InvestmentKind? = nil
@@ -39,6 +42,7 @@ public struct HoldingDetail: Sendable, Equatable {
     }
 
     public var holding: Holding
+    /// As typed, credit line included.
     public var balanceMinor: Int
     /// Typed values, newest first.
     public var history: [Value]
@@ -57,10 +61,12 @@ extension Store {
         let accounts = try accounts()
         // One read for every holding, so the pool is waited on once.
         let allHeld = try database.read { db in
-            try Holding.order(by: \.createdAt).fetchAll(db).map {
-                SavingsOverview.Item(
-                    id: $0.id, name: $0.name, minor: try Self.balance(of: $0.id, at: date, in: db), currency: $0.currency, cardType: nil,
-                    isManualCard: $0.kind == "card")
+            try Holding.order(by: \.createdAt).fetchAll(db).map { h -> SavingsOverview.Item in
+                let limit = h.kind == "card" ? h.creditLimitMinor : 0
+                let balance = try Self.balance(of: h.id, at: date, in: db)
+                return SavingsOverview.Item(
+                    id: h.id, name: h.name, minor: balance - limit, currency: h.currency, creditLimitMinor: limit, cardType: nil,
+                    isManualCard: h.kind == "card")
             }
         }
         let held = allHeld.filter { !$0.isManualCard }
@@ -71,7 +77,8 @@ extension Store {
                     investmentKind: InvestmentKind(rawValue: $0.kind) ?? .other)
             }
         }
-        let item = { (a: Account) in SavingsOverview.Item(id: a.id, name: a.title, minor: a.balanceMinor, currency: a.currency, cardType: nil) }
+        let item = { (a: Account) in SavingsOverview.Item(id: a.id, name: a.title, minor: a.balanceMinor - a.creditLimitMinor, currency: a.currency, creditLimitMinor: a.creditLimitMinor, cardType: nil)
+        }
         let cardAccounts = accounts.filter { $0.kind != "jar" && ($0.bank != "monobank" || chosen?.contains($0.id) ?? true) }
         let cards = cardAccounts.map { a in
             var i = item(a)
@@ -132,6 +139,14 @@ extension Store {
             return HoldingUsage(
                 entries: try ManualEntry.where { $0.holdingID.eq(id) || $0.toHoldingID.eq(id) }.fetchCount(db),
                 withdrawals: marks.filter { $0.holdingID == id }.count)
+        }
+    }
+
+    public func setCreditLimit(_ id: String, minor: Int) throws {
+        try database.write { db in
+            guard var h = try Holding.find(id).fetchOne(db) else { return }
+            h.creditLimitMinor = minor
+            try Holding.upsert { h }.execute(db)
         }
     }
 

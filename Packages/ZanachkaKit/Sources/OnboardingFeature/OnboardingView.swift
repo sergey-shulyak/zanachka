@@ -102,6 +102,9 @@ public struct OnboardingView: View {
                 Text("onboarding.body", bundle: #bundle)
                 Text("onboarding.privacy", bundle: #bundle)
                     .foregroundStyle(Color.textSecondary)
+                NotAffiliatedNote()
+                    .font(.footnote)
+                    .foregroundStyle(Color.textSecondary)
             }
             .frame(maxWidth: 560, alignment: .leading)
             .padding()

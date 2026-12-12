@@ -8,9 +8,9 @@ public enum SyncNotice: Sendable, Equatable {
 
     public static let identifier = "sync-finished"
 
-    /// nil when the user is looking at the app or has not allowed notifications.
-    public static func choose(success: Bool, inBackground: Bool, status: UNAuthorizationStatus) -> SyncNotice? {
-        guard inBackground, [.authorized, .provisional].contains(status) else { return nil }
+    /// nil when the user is looking at the app, has not allowed notifications, or the system's own task banner already says it.
+    public static func choose(success: Bool, inBackground: Bool, status: UNAuthorizationStatus, carriedByTask: Bool = false) -> SyncNotice? {
+        guard inBackground, !carriedByTask, [.authorized, .provisional].contains(status) else { return nil }
         return success ? .finished : .stopped
     }
 
@@ -36,9 +36,9 @@ public enum SyncNotice: Sendable, Equatable {
     }
 
     /// One notice at a time: a new one replaces the last.
-    public static func post(success: Bool, inBackground: Bool) async {
+    public static func post(success: Bool, inBackground: Bool, carriedByTask: Bool) async {
         let center = UNUserNotificationCenter.current()
-        guard let notice = choose(success: success, inBackground: inBackground, status: await center.notificationSettings().authorizationStatus) else { return }
+        guard let notice = choose(success: success, inBackground: inBackground, status: await center.notificationSettings().authorizationStatus, carriedByTask: carriedByTask) else { return }
         let content = UNMutableNotificationContent()
         content.title = notice.title
         content.body = notice.body

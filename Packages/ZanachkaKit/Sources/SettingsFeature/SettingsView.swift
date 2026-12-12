@@ -128,7 +128,10 @@ extension SettingsView {
         } header: {
             Text("settings.group.bank", bundle: #bundle)
         } footer: {
-            if connected == false { Text("settings.connect.footer", bundle: #bundle) }
+            VStack(alignment: .leading, spacing: 8) {
+                if connected == false { Text("settings.connect.footer", bundle: #bundle) }
+                NotAffiliatedNote()
+            }
         }
     }
 
