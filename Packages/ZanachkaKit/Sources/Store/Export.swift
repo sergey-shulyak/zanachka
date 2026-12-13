@@ -31,6 +31,7 @@ public struct ExportFile: Codable, Sendable, Equatable {
     public var customCategories: [CustomCategory]?
     public var budgets: [Budget]?
     public var recurringMarks: [RecurringMark]?
+    public var reviewLaters: [ReviewLater]?
     /// From the web app: its row hash by transaction id, to match rows this device synced first.
     public var webHashes: [String: String]?
     /// From the web app: category and kind by transaction id, kept as they were.
@@ -202,6 +203,7 @@ extension Store {
             f.customCategories = try CustomCategory.order { ($0.createdAt, $0.id) }.fetchAll(db)
             f.budgets = try Budget.order { $0.categoryKey }.fetchAll(db)
             f.recurringMarks = try RecurringMark.order { $0.id }.fetchAll(db)
+            f.reviewLaters = try ReviewLater.order { $0.id }.fetchAll(db)
             return f
         }
         file.totals = file.computedTotals()

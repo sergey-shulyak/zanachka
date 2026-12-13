@@ -89,6 +89,10 @@ public final class SavingsModel {
         await write { try $0.renameInvestment(id, to: name) }
     }
 
+    func investmentUsage(_ id: String) async -> Store.InvestmentUsage? {
+        try? await store.perform { try $0.investmentUsage(id) }
+    }
+
     func deleteInvestment(_ id: String) async -> Bool {
         await write { try $0.deleteInvestment(id) }
     }

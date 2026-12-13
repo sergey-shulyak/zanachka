@@ -130,10 +130,24 @@ public struct Store: Sendable {
     public func markWithdrawal(
         _ transactionID: String, into holdingID: String?, amountMinor: Int? = nil, at date: Date = Date()
     ) throws -> WithdrawalMark {
+        try mark(transactionID, holdingID: holdingID, investmentID: nil, amountMinor: amountMinor, at: date)
+    }
+
+    /// Marks a bank row as money put into an investment; it counts as a transfer and the investment grows by it.
+    @discardableResult
+    public func markInvestment(
+        _ transactionID: String, into investmentID: String, amountMinor: Int? = nil, at date: Date = Date()
+    ) throws -> WithdrawalMark {
+        try mark(transactionID, holdingID: nil, investmentID: investmentID, amountMinor: amountMinor, at: date)
+    }
+
+    private func mark(
+        _ transactionID: String, holdingID: String?, investmentID: String?, amountMinor: Int?, at date: Date
+    ) throws -> WithdrawalMark {
         try database.write { db in
             let heads = Self.heads(try WithdrawalMark.where { $0.transactionID.eq(transactionID) }.fetchAll(db))
             let m = WithdrawalMark(
-                id: UUID().uuidString, transactionID: transactionID, holdingID: holdingID, amountMinor: amountMinor,
+                id: UUID().uuidString, transactionID: transactionID, holdingID: holdingID, investmentID: investmentID, amountMinor: amountMinor,
                 replaces: Self.replacing(heads), decidedAt: date)
             try WithdrawalMark.insert { m }.execute(db)
             try AISuggestion.where { $0.transactionID.eq(transactionID) }.delete().execute(db)
@@ -260,17 +274,33 @@ public struct Store: Sendable {
                 }
                 return HoldingMovement(occurredAt: e.occurredAt, amountMinor: sign * e.amountMinor, recordedAt: e.createdAt)
             }
-            let marks = Dictionary(
-                Dictionary(grouping: try WithdrawalMark.all.fetchAll(db), by: \.transactionID)
-                    .compactMap { Self.current($0.value) }
-                    .filter { $0.holdingID == holdingID }
-                    .map { ($0.transactionID, $0) },
-                uniquingKeysWith: { a, _ in a })
-            let added = try BankTransaction.where { $0.id.in(Array(marks.keys)) }.fetchAll(db).compactMap { t -> HoldingMovement? in
-                let amount = marks[t.id]?.amountMinor ?? Self.estimate(t, into: holding.currency, in: db)
-                return amount.map { HoldingMovement(occurredAt: t.occurredAt, amountMinor: $0) }
-            }
+            let added = try Self.markedMovements(currency: holding.currency, in: db) { $0.holdingID == holdingID }
             return holdingBalance(snapshots: snapshots, movements: typed + added, at: date)
+        }
+    }
+
+    /// What the bank rows with a current mark matching `isTarget` add, in `currency`.
+    /// With `countsFromMark`, an older payment marked after a typed value still adds to it.
+    static func markedMovements(currency: String, countsFromMark: Bool = false, in db: Database, where isTarget: (WithdrawalMark) -> Bool) throws -> [HoldingMovement] {
+        try markedPayments(currency: currency, in: db, where: isTarget).compactMap { p in
+            p.amountMinor.map {
+                HoldingMovement(occurredAt: p.transaction.occurredAt, amountMinor: $0, recordedAt: countsFromMark ? p.mark.decidedAt : nil)
+            }
+        }
+    }
+
+    /// The bank rows with a current mark matching `isTarget`; the amount is nil without a rate into `currency`.
+    static func markedPayments(
+        currency: String, in db: Database, where isTarget: (WithdrawalMark) -> Bool
+    ) throws -> [(transaction: BankTransaction, mark: WithdrawalMark, amountMinor: Int?)] {
+        let marks = Dictionary(
+            Dictionary(grouping: try WithdrawalMark.all.fetchAll(db), by: \.transactionID)
+                .compactMap { Self.current($0.value) }
+                .filter(isTarget)
+                .map { ($0.transactionID, $0) },
+            uniquingKeysWith: { a, _ in a })
+        return try BankTransaction.where { $0.id.in(Array(marks.keys)) }.fetchAll(db).compactMap { t in
+            marks[t.id].map { (t, $0, $0.amountMinor ?? Self.estimate(t, into: currency, in: db)) }
         }
     }
 

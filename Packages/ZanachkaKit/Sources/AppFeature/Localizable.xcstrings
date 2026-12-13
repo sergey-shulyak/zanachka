@@ -52,23 +52,6 @@
         }
       }
     },
-    "app.name" : {
-      "extractionState" : "stale",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Zanachka"
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Заначка"
-          }
-        }
-      }
-    },
     "faceID.offer.accept" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -150,6 +133,74 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Залишити мої дані"
+          }
+        }
+      }
+    },
+    "icloud.replace.failed.message" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iCloud isn’t reachable right now, or the switch didn’t finish. Check your connection and iCloud account, then try again. You can also keep this device’s data and turn iCloud on later in Settings."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iCloud зараз недоступний, або заміна не завершилась. Перевірте з’єднання й обліковий запис iCloud та спробуйте ще раз. Або залиште дані цього пристрою й увімкніть iCloud пізніше в Параметрах."
+          }
+        }
+      }
+    },
+    "icloud.replace.failed.title" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn’t Replace Your Data"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Не вдалося замінити дані"
+          }
+        }
+      }
+    },
+    "icloud.replace.later" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not Now"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Не зараз"
+          }
+        }
+      }
+    },
+    "icloud.replace.retry" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Try Again"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Спробувати ще раз"
           }
         }
       }
@@ -286,6 +337,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Розблокувати"
+          }
+        }
+      }
+    },
+    "currency.display" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show totals in"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Показувати суми в"
           }
         }
       }

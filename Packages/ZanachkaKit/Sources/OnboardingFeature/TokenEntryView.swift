@@ -8,6 +8,7 @@ public struct TokenEntryView: View {
     @State private var token = ""
     @State private var checking = false
     @State private var error: MonobankError?
+    @State private var saveFailed = false
 
     public init(onConnected: @escaping (ClientInfo) -> Void) { self.onConnected = onConnected }
 
@@ -69,6 +70,8 @@ public struct TokenEntryView: View {
             }
             if let error {
                 Section { ConnectionError(error).foregroundStyle(Color.amber) }
+            } else if saveFailed {
+                Section { Text("connect.error.save", bundle: #bundle).foregroundStyle(Color.amber) }
             }
         }
         .navigationTitle(Text("connect.title", bundle: #bundle))
@@ -97,11 +100,15 @@ public struct TokenEntryView: View {
         let typed = token.trimmingCharacters(in: .whitespacesAndNewlines)
         checking = true
         error = nil
+        saveFailed = false
         Task {
             defer { checking = false }
             do throws(MonobankError) {
                 let info = try await Connection.check(typed)
-                try? await Connection.save(typed)
+                do { try await Connection.save(typed) } catch {
+                    saveFailed = true
+                    return
+                }
                 token = ""
                 onConnected(info)
             } catch {

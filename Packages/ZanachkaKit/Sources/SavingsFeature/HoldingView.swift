@@ -20,6 +20,16 @@ struct HoldingView: View {
         WalletList {
             if let d = detail {
                 WalletSection {
+                    if let coin = Image.coin(d.holding.currency) {
+                        coin
+                            .font(.largeTitle)
+                            .foregroundStyle(Color.accent)
+                            .frame(maxWidth: .infinity)
+                            .listRowInsets(EdgeInsets(top: 8, leading: 0, bottom: 0, trailing: 0))
+                            .listRowBackground(Color.clear)
+                            .listRowSeparator(.hidden)
+                            .accessibilityHidden(true)
+                    }
                     Text(Money(minor: own(d), currency: d.holding.currency).formatted(locale: locale))
                         .font(.amount())
                         .monospacedDigit()
@@ -153,6 +163,7 @@ struct RenameDelete: ViewModifier {
                         Button(role: .destructive) { deleting = true } label: {
                             Label { Text("savings.delete", bundle: #bundle) } icon: { Image(systemName: "trash") }
                         }
+                        .tint(.red)
                     } label: {
                         Label { Text("savings.more", bundle: #bundle) } icon: { Image(systemName: "ellipsis") }
                     }
@@ -334,7 +345,7 @@ struct AddHoldingSheet: View {
                             if await model.addHolding(name: trimmed, currency: currency, amountMinor: minor, kind: kind, creditLimitMinor: limitMinor) { dismiss() } else { failed = true }
                         }
                     }
-                    .disabled(name.trimmingCharacters(in: .whitespaces).isEmpty)
+                    .disabled(name.trimmingCharacters(in: .whitespaces).isEmpty || Money.isInvalid(amount, currency: currency, locale: locale) || (kind == "card" && Money.isInvalid(limit, currency: currency, locale: locale)))
                 }
             }
         }

@@ -23,17 +23,22 @@ public struct HoldingMovement: Sendable {
         self.amountMinor = amountMinor
         self.recordedAt = recordedAt
     }
+
+    /// False for a movement the typed value already includes.
+    public func counts(after base: HoldingSnapshot?, at date: Date) -> Bool {
+        guard occurredAt <= date, let base else { return occurredAt <= date }
+        return occurredAt > base.recordedAt || (recordedAt.map { $0 > base.recordedAt } ?? false)
+    }
 }
 
 /// The latest snapshot at or before `date`, carried forward, plus the movements that happened or were typed after it.
 public func holdingBalance(snapshots: [HoldingSnapshot], movements: [HoldingMovement], at date: Date) -> Int {
-    let base = snapshots.filter { $0.recordedAt <= date }.max { $0.recordedAt < $1.recordedAt }
-    return movements
-        .filter { m in
-            guard m.occurredAt <= date, let base else { return m.occurredAt <= date }
-            return m.occurredAt > base.recordedAt || (m.recordedAt.map { $0 > base.recordedAt } ?? false)
-        }
-        .reduce(base?.amountMinor ?? 0) { $0 + $1.amountMinor }
+    let base = baseSnapshot(snapshots, at: date)
+    return movements.filter { $0.counts(after: base, at: date) }.reduce(base?.amountMinor ?? 0) { $0 + $1.amountMinor }
+}
+
+public func baseSnapshot(_ snapshots: [HoldingSnapshot], at date: Date) -> HoldingSnapshot? {
+    snapshots.filter { $0.recordedAt <= date }.max { $0.recordedAt < $1.recordedAt }
 }
 
 /// The amount of a bank row in the holding's currency, if either leg is in it.

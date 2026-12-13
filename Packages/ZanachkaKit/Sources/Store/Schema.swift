@@ -111,8 +111,10 @@ public struct CategoryDecision: Identifiable, Sendable, Equatable, Codable {
 public struct WithdrawalMark: Identifiable, Sendable, Equatable, Codable {
     public let id: String
     public var transactionID = ""
-    /// nil removes an earlier mark.
+    /// With no holding and no investment, the mark is removed.
     public var holdingID: String?
+    /// The investment the row was put into; a row is in a holding or an investment, never both.
+    public var investmentID: String?
     /// What the holding received, in its minor units, as the user typed it; nil converts at the NBU rate of the day.
     public var amountMinor: Int?
     public var replaces: String?
@@ -804,6 +806,10 @@ package func migrate(_ database: any DatabaseWriter, upTo version: String? = nil
         try db.execute(sql: """
             ALTER TABLE "holdings" ADD COLUMN "creditLimitMinor" INTEGER NOT NULL ON CONFLICT REPLACE DEFAULT 0
             """)
+    }
+    migrator.registerMigration("v20") { db in
+        // Additive and nullable, so devices on the older schema keep syncing.
+        try db.execute(sql: #"ALTER TABLE "withdrawalMarks" ADD COLUMN "investmentID" TEXT"#)
     }
     if let version { try migrator.migrate(database, upTo: version) } else { try migrator.migrate(database) }
 }

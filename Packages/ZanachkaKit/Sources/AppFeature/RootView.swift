@@ -1,6 +1,7 @@
 import AppIntents
 import BankSync
 import DesignSystem
+import Domain
 import Foundation
 import HomeWidgets
 import Intelligence
@@ -26,6 +27,7 @@ public struct RootView: View {
     @State private var lock = AppLock(defaults: Self.lockDefaults, isAvailable: !Self.usesFixtures)
     @State private var showsSettings = false
     @State private var offersFaceID = false
+    @State private var replaceFailed = false
     /// Hides content in the app switcher and until the lock has decided on return.
     @State private var covered = true
     /// The lock screen's tint stays over the content until it fades after unlocking; a tap ends it early.
@@ -53,7 +55,7 @@ public struct RootView: View {
     /// `extraSettings` adds Settings sections only one app target links, e.g. import in internal TestFlight builds.
     public init(extraSettings: (@MainActor (Store) -> AnyView)? = nil) {
         self.extraSettings = extraSettings
-        let month = MonthModel(store: Self.store, sync: Self.sync, loadOlder: Self.loadOlder, nothingOlder: UserDefaults.standard.bool(forKey: Self.nothingOlderKey), refreshRates: Self.refreshRates)
+        let month = MonthModel(store: Self.store, sync: Self.sync, loadOlder: Self.loadOlder, nothingOlder: UserDefaults.standard.bool(forKey: Self.nothingOlderKey), refreshRates: Self.refreshRates, loadRate: Self.loadRate)
         let session = SyncSession()
         month.reporter = session
         month.synced = { await Self.writeWidgetSnapshot() }
@@ -148,11 +150,7 @@ public struct RootView: View {
         .alert(accountChangeTitle, isPresented: accountChangePresented) {
             if Self.cloud.pendingAccountChange == .switchAccounts {
                 Button(role: .destructive) {
-                    Task {
-                        try? await Self.cloud.replaceWithICloud()
-                        // The replaced data must not stay on the widgets.
-                        await Self.writeWidgetSnapshot()
-                    }
+                    replaceWithICloud()
                 } label: {
                     Text("icloud.switch.replace", bundle: #bundle)
                 }
@@ -164,6 +162,12 @@ public struct RootView: View {
             } else {
                 Text("icloud.signOut.message", bundle: #bundle)
             }
+        }
+        .alert(Text("icloud.replace.failed.title", bundle: #bundle), isPresented: $replaceFailed) {
+            Button { replaceWithICloud() } label: { Text("icloud.replace.retry", bundle: #bundle) }
+            Button(role: .cancel) {} label: { Text("icloud.replace.later", bundle: #bundle) }
+        } message: {
+            Text("icloud.replace.failed.message", bundle: #bundle)
         }
         .alert(Text("faceID.offer.title", bundle: #bundle), isPresented: $offersFaceID) {
             Button { lock.isEnabled = true } label: { Text("faceID.offer.accept", bundle: #bundle) }
@@ -271,6 +275,14 @@ public struct RootView: View {
         }
     }
 
+    private func replaceWithICloud() {
+        Task {
+            do { try await Self.cloud.replaceWithICloud() } catch { replaceFailed = true }
+            // The replaced data must not stay on the widgets.
+            await Self.writeWidgetSnapshot()
+        }
+    }
+
     private var accountChangeTitle: Text {
         Self.cloud.pendingAccountChange == .switchAccounts
             ? Text("icloud.switch.title", bundle: #bundle) : Text("icloud.signOut.title", bundle: #bundle)
@@ -292,7 +304,7 @@ public struct RootView: View {
                 Label { Text("tab.upcoming", bundle: #bundle) } icon: { Image(systemName: "calendar.badge.clock") }
             }
             Tab(value: AppTab.savings) { stack(.savings) { SavingsView(model: savings) } } label: {
-                Label { Text("tab.savings", bundle: #bundle) } icon: { Image(systemName: "banknote") }
+                Label { Text("tab.savings", bundle: #bundle) } icon: { Image.piggyBank }
             }
             Tab(value: AppTab.search, role: .search) { stack(.search) { SearchView(model: search, month: month) } }
         }
@@ -312,8 +324,16 @@ public struct RootView: View {
         NavigationStack(path: Binding(get: { paths[tab] ?? NavigationPath() }, set: { paths[tab] = $0 })) {
             content().toolbar {
                 ToolbarItem(placement: .primaryAction) {
-                    Button { showsSettings = true } label: {
-                        Label { Text("settings.open", bundle: #bundle) } icon: { Image(systemName: "gearshape") }
+                    HStack(spacing: 0) {
+                        // On every tab, so the capsule never jumps between them.
+                        DisplayCurrencyMenu()
+                        Divider().frame(height: 20)
+                        Button { showsSettings = true } label: {
+                            Label { Text("settings.open", bundle: #bundle) } icon: { Image(systemName: "gearshape") }
+                                .labelStyle(.iconOnly)
+                                .frame(width: 44, height: 44)
+                                .contentShape(.rect)
+                        }
                     }
                 }
             }
@@ -362,6 +382,13 @@ public struct RootView: View {
         guard !usesFixtures else { return nil }
         let rates = RatesService(store: store)
         return { try? await rates.refresh(onlyIfStale: $0) }
+    }
+
+    /// A month's display rate: one NBU request for that date when it is not stored.
+    static var loadRate: MonthModel.LoadRate? {
+        guard !usesFixtures else { return nil }
+        let rates = RatesService(store: store)
+        return { currency, day in _ = try? await rates.rate(currency, on: day) }
     }
 
     /// For Savings: rates and coin prices; also reports when rates were last fetched.
@@ -613,5 +640,39 @@ public struct AppFeatureIntents: AppIntentsPackage {
 enum SyncGate {
     static func allows(phase: ScenePhase, isLocked: Bool, onboarded: Bool) -> Bool {
         phase == .active && !isLocked && onboarded
+    }
+}
+
+extension DisplayCurrency {
+    /// SF Symbols, so the currency matches the settings gear in size and weight.
+    var symbolName: String {
+        switch self {
+        case .uah: "hryvniasign"
+        case .usd: "dollarsign"
+        case .eur: "eurosign"
+        }
+    }
+}
+
+/// The symbol of the currency Savings and Overview totals are shown in; picking another only changes the display.
+struct DisplayCurrencyMenu: View {
+    @AppStorage(DisplayCurrency.key) private var stored = DisplayCurrency.uah.rawValue
+    @Environment(\.locale) private var locale
+
+    var body: some View {
+        let current = DisplayCurrency(stored: stored)
+        Menu {
+            Picker(selection: $stored) {
+                ForEach(DisplayCurrency.allCases) { c in
+                    Text(Money.pickerName(c.rawValue, locale: locale)).tag(c.rawValue)
+                }
+            } label: { Text("currency.display", bundle: #bundle) }
+        } label: {
+            Image(systemName: current.symbolName)
+                .frame(width: 44, height: 44)
+                .contentShape(.rect)
+        }
+        .accessibilityLabel(Text("currency.display", bundle: #bundle))
+        .accessibilityValue(Text(Money.pickerName(current.rawValue, locale: locale)))
     }
 }

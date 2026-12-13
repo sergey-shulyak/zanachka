@@ -16,7 +16,13 @@ private func fact(_ statement: String, amount: Int, currency: String = "UAH", at
 
 private final class FakeSwitch: SyncSwitch {
     let calls = Mutex<[String]>([])
-    func start() async throws { calls.withLock { $0.append("start") } }
+    let reachable = Mutex(true)
+    let startError = Mutex<(any Error)?>(nil)
+    func isReachable() async -> Bool { reachable.withLock { $0 } }
+    func start() async throws {
+        if let error = startError.withLock({ $0 }) { throw error }
+        calls.withLock { $0.append("start") }
+    }
     func stop() { calls.withLock { $0.append("stop") } }
     func deleteLocalData() async throws { calls.withLock { $0.append("deleteLocalData") } }
 }
@@ -160,6 +166,18 @@ private func scratchDefaults() -> UserDefaults { UserDefaults(suiteName: UUID().
         #expect(try store.balance(of: cash.id, at: t0 + 120) == 100_000)
     }
 
+    /// A new table must either be exported (and so imported) or be listed here as local to the device.
+    @Test func everySyncedTableIsInTheExportFile() throws {
+        let local: Set = ["aiSuggestions", "changeCounter", "cryptoPrices", "nbuRates", "syncCursors", "vanishedRows"]
+        let tables = try Store.inMemory().database.read {
+            try String.fetchAll($0, sql: "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite%' AND name NOT LIKE 'grdb%' AND name NOT LIKE '%sqlitedata%'")
+        }
+        let exported = Set(Mirror(reflecting: ExportFile(exportedAt: t0)).children.compactMap(\.label))
+        for table in tables where !local.contains(table) {
+            #expect(exported.contains(table == "bankTransactions" ? "transactions" : table), "\(table) is not in the export file")
+        }
+    }
+
     @MainActor @Test(arguments: [CloudSync.AccountChange.signOut, .switchAccounts])
     func accountChangeStopsSyncAndKeepsRows(_ change: CloudSync.AccountChange) async throws {
         let store = try Store.inMemory()
@@ -192,6 +210,44 @@ private func scratchDefaults() -> UserDefaults { UserDefaults(suiteName: UUID().
         try await sync.replaceWithICloud()
         #expect(engine.calls.withLock { $0 } == ["start", "stop", "deleteLocalData", "start"])
         #expect(sync.isEnabled && sync.pendingAccountChange == nil)
+    }
+
+    @MainActor @Test func replacingWithoutICloudDeletesNothing() async throws {
+        let engine = FakeSwitch()
+        let sync = CloudSync(engine: engine, defaults: scratchDefaults())
+        engine.reachable.withLock { $0 = false }
+        await #expect(throws: CloudSync.Failure.unavailable) { try await sync.replaceWithICloud() }
+        #expect(engine.calls.withLock { $0 }.isEmpty)
+    }
+
+    @MainActor @Test func aFailedStartAfterReplacingIsRetriedOnResume() async throws {
+        let engine = FakeSwitch()
+        let sync = CloudSync(engine: engine, defaults: scratchDefaults())
+        engine.startError.withLock { $0 = CloudSync.Failure.unavailable }
+        await #expect(throws: CloudSync.Failure.unavailable) { try await sync.replaceWithICloud() }
+        #expect(sync.isEnabled && sync.startFailed)
+        engine.startError.withLock { $0 = nil }
+        await sync.resume()
+        #expect(!sync.startFailed && engine.calls.withLock { $0 } == ["deleteLocalData", "start"])
+    }
+
+    @MainActor @Test func aFailedResumeKeepsTheChoiceAndTheNextOneRetries() async throws {
+        let defaults = scratchDefaults()
+        try await CloudSync(engine: FakeSwitch(), defaults: defaults).setEnabled(true)
+        let engine = FakeSwitch()
+        let sync = CloudSync(engine: engine, defaults: defaults)
+        engine.startError.withLock { $0 = CloudSync.Failure.unavailable }
+        await sync.resume()
+        #expect(sync.isEnabled && sync.startFailed)
+        engine.startError.withLock { $0 = nil }
+        await sync.resume()
+        #expect(sync.isEnabled && !sync.startFailed && engine.calls.withLock { $0 } == ["start"])
+    }
+
+    @MainActor @Test func turningOnWithoutAnEngineFailsVisibly() async throws {
+        let sync = CloudSync(engine: nil, defaults: scratchDefaults())
+        await #expect(throws: CloudSync.Failure.unavailable) { try await sync.setEnabled(true) }
+        #expect(!sync.isEnabled && sync.startFailed)
     }
 
     @MainActor @Test func keepingLocalDataLeavesSyncOff() async throws {

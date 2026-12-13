@@ -19,23 +19,25 @@ Zanachka (Ukrainian for a stash put aside) shows where your money went this mont
 </div>
 
 <p align="center">
-  <img src="docs/images/overview-2.png" width="260" alt="Overview: the month's spending as a rosette, with insights">
+  <img src="docs/images/overview-3.png" width="260" alt="Overview: the month's spending as a rosette, with insights">
   &nbsp;
-  <img src="docs/images/upcoming-2.png" width="260" alt="Upcoming: regular payments, debts and installments">
+  <img src="docs/images/upcoming-3.png" width="260" alt="Upcoming: regular payments, debts and installments">
   &nbsp;
-  <img src="docs/images/savings-2.png" width="260" alt="Savings: jars, cards and cash in one number">
+  <img src="docs/images/savings-3.png" width="260" alt="Savings: jars, cards and cash in one number">
 </p>
 
 ## Features
 
 - **monobank sync** with your personal read-only token, or skip the bank and track by hand
 - **One number for the month**: categories ranked by spending, and a rosette drawn from your month; pull the rosette to sync
-- **Add expense** from any tab, right above the tab bar
+- **Add entry** from any tab, right above the tab bar; amount fields do sums, so `120+45` works
 - **Review cards** suggest a category; swipe to sort, and say "Always put X in Y" once and it is remembered
 - **Upcoming**: regular payments, installments, ФОП taxes and debts on one timeline, with reminders
 - **Debts**: money you lent or borrowed, in any currency, created straight from a payment
 - **Savings**: synced and manual cards, jars, cash, crypto and investments in one number, at NBU rates
-- **Budgets** per category and for the month
+- **Investments**: mark a payment as money put into one, and see every payment behind it
+- **Totals in ₴, $ or €**, switched from any tab; each payment keeps its own currency
+- **Budgets** per category and for the month, and your own categories with 116 icons
 - **Light and dark palettes**, each picked separately
 - **ФОП taxes** (sole proprietor), optional
 - **Widgets**, a Control Center button and a Live Activity while syncing
@@ -46,11 +48,11 @@ Zanachka (Ukrainian for a stash put aside) shows where your money went this mont
 ## Privacy
 
 - **Local-first**: the database lives on your device. There is no account and no server.
-- **Optional iCloud sync** goes to your own private iCloud database; amounts and descriptions are stored as encrypted fields, and record names are hashes.
+- **Optional iCloud sync** goes to your own private iCloud database; amounts and descriptions are stored as encrypted fields. Record identifiers and counts are not encrypted, and some identifiers are random rather than hashes.
 - **No analytics, ads or tracking**, and no third-party SDKs that phone home.
-- **The monobank token** stays in the Keychain on this device only, is never synced or exported, and is never logged.
+- **The monobank token** stays in the Keychain on this device only, is never synced or exported, and is never logged. Encrypted device backups include it; disconnect monobank in Settings before deleting the app, because iOS may keep it.
 - **Face ID** locks the app; the app switcher shows a cover; widgets and the Live Activity hide amounts by default.
-- **Network hosts**: monobank (your statements), the National Bank of Ukraine (exchange rates), Binance's public market-data API (coin prices, only if you hold crypto) and iCloud.
+- **Network hosts**: monobank (your statements), the National Bank of Ukraine (exchange rates), Binance's public market-data API (coin prices, only if you hold crypto) and iCloud. The rate and price requests carry no name, account or amounts, but show currency or coin codes and dates.
 
 See [PRIVACY.md](PRIVACY.md) for the full policy.
 

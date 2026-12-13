@@ -158,7 +158,7 @@ extension SettingsView {
                 }
                 .tint(Color.accent)
             } footer: {
-                if cloudFailed {
+                if cloudFailed || cloud.startFailed {
                     Text("settings.icloud.failed", bundle: #bundle).foregroundStyle(Color.amber)
                 } else {
                     Text("settings.icloud.footer", bundle: #bundle)

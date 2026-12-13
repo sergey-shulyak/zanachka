@@ -70,6 +70,8 @@ public final class MonthModel: SyncSource {
     public private(set) var months: [MonthKey] = []
     /// The shown month and up to two on each side, built off the main actor so a swipe shows them at once.
     public private(set) var pages: [MonthKey: MonthPage] = [:]
+    /// Hryvnias per dollar and per euro for each shown month, at its display date; only what is stored.
+    public private(set) var displayRates: [MonthKey: [String: Double]] = [:]
     /// Counts finished syncs, so the view plays its haptic once per sync.
     public private(set) var syncsSucceeded = 0
     /// Counts saved manual entries, for the success haptic.
@@ -91,6 +93,9 @@ public final class MonthModel: SyncSource {
     @ObservationIgnored public var nothingOlderChanged: (@MainActor (Bool) -> Void)?
     public typealias RefreshRates = @Sendable (_ onlyIfStale: Bool) async -> Void
     @ObservationIgnored let refreshRates: RefreshRates?
+    /// Fetches the NBU rates of one Kyiv date (currency, YYYY-MM-DD) into the store; a no-op when stored.
+    public typealias LoadRate = @Sendable (_ currency: String, _ day: String) async -> Void
+    @ObservationIgnored let loadRate: LoadRate?
     @ObservationIgnored let calendar: Calendar
     /// Owned by the model, so leaving the tab or ending a pull never cancels a sync.
     @ObservationIgnored private var syncTask: Task<Bool, Never>?
@@ -107,7 +112,8 @@ public final class MonthModel: SyncSource {
     @ObservationIgnored private var summary: Task<Void, Never>?
 
     public init(
-        store: Store, sync: Sync? = nil, loadOlder: LoadOlder? = nil, nothingOlder: Bool = false, refreshRates: RefreshRates? = nil, intelligence: Intelligence? = nil,
+        store: Store, sync: Sync? = nil, loadOlder: LoadOlder? = nil, nothingOlder: Bool = false, refreshRates: RefreshRates? = nil, loadRate: LoadRate? = nil,
+        intelligence: Intelligence? = nil,
         now: Date = Date(), calendar: Calendar = .current
     ) {
         self.store = store
@@ -115,6 +121,7 @@ public final class MonthModel: SyncSource {
         self.loadOlder = loadOlder
         self.nothingOlder = nothingOlder
         self.refreshRates = refreshRates
+        self.loadRate = loadRate
         self.intelligence = intelligence
         self.hasIntelligence = intelligence != nil
         self.calendar = calendar
@@ -186,7 +193,47 @@ public final class MonthModel: SyncSource {
         }
         if let shown = result.1[month], rosette != shown.rosette { rosette = shown.rosette }
         if pages != result.1 { pages = result.1 }
+        await loadDisplayRates()
         think()
+    }
+
+    /// The rate the shown figures of `month` convert at; nil shows hryvnias.
+    func rate(_ currency: DisplayCurrency, for month: MonthKey) -> Double? {
+        currency == .uah ? 1 : displayRates[month]?[currency.rawValue]
+    }
+
+    /// Reads one stored rate per page and currency; the sums are never recomputed.
+    func loadDisplayRates() async {
+        let (store, calendar) = (store, calendar)
+        let months = Array(pages.keys)
+        let rates = try? await store.perform { store in
+            Dictionary(uniqueKeysWithValues: months.map { month -> (MonthKey, [String: Double]) in
+                let day = DisplayCurrency.rateDay(month, calendar: calendar)
+                return (month, Dictionary(uniqueKeysWithValues: ["USD", "EUR"].compactMap { c in ((try? store.rate(c, on: day)) ?? nil).map { (c, $0) } }))
+            })
+        }
+        if let rates, rates != displayRates { displayRates = rates }
+    }
+
+    /// For the chosen currency, fetches the rate of each page's day that is not stored: one request per missing month end
+    /// (NBU answers every currency at once), none for months without spending.
+    public func loadRates(for currency: DisplayCurrency) async {
+        guard currency != .uah, let loadRate else { return }
+        var fetched = false
+        let current = MonthKey(Date(), calendar: calendar)
+        for (month, page) in pages where page.spentMinor > 0 {
+            let day = DisplayCurrency.rateDay(month, calendar: calendar)
+            // The daily refresh keeps the current month fresh; a past month needs its own last day, not an older rate.
+            if month == current {
+                guard rate(currency, for: month) == nil else { continue }
+            } else {
+                let stored = try? await store.perform { try $0.rateDates(currency.rawValue, from: day, to: day).contains(day) }
+                guard stored != true else { continue }
+            }
+            await loadRate(currency.rawValue, day)
+            fetched = true
+        }
+        if fetched { await loadDisplayRates() }
     }
 
     public private(set) var hasIntelligence = false
@@ -467,6 +514,30 @@ public final class MonthModel: SyncSource {
         await write { _ = try $0.markWithdrawal(rowID, into: holdingID, amountMinor: amountMinor) }
     }
 
+    func markInvestment(_ rowID: String, into investmentID: String, amountMinor: Int? = nil) async -> Bool {
+        await write { _ = try $0.markInvestment(rowID, into: investmentID, amountMinor: amountMinor) }
+    }
+
+    func investments() async -> [Investment] {
+        (try? await store.perform { try $0.investments() }) ?? []
+    }
+
+    /// Each investment's current value in its own currency.
+    func investmentValues() async -> [String: Int] {
+        (try? await store.perform { s in
+            Dictionary(uniqueKeysWithValues: try s.investments().map { ($0.id, try s.investmentDetail($0.id)?.valueMinor ?? 0) })
+        }) ?? [:]
+    }
+
+    /// A new investment worth `amountMinor` without the payment, which is then put into it and so adds on top.
+    func addInvestment(from rowID: String, name: String, kind: InvestmentKind, currency: String, amountMinor: Int, at now: Date = Date()) async -> Bool {
+        // The value is dated just before the mark, so the payment counts on top of it.
+        await write { s in
+            let i = try s.addInvestment(name: name, kind: kind, currency: currency, amountMinor: amountMinor, at: now.addingTimeInterval(-1))
+            _ = try s.markInvestment(rowID, into: i.id, at: now)
+        }
+    }
+
     /// Open debts the row can repay: an outgoing payment repays one the user owes, an incoming one a debt owed to them.
     func openDebts(for row: MonthOverview.Row) async -> [DebtsOverview.Item] {
         let direction: DebtDirection = row.amountMinor < 0 ? .iOwe : .owedToMe
@@ -498,10 +569,14 @@ public final class MonthModel: SyncSource {
             else { return nil }
             return { [self] in _ = await markRepayment(id, debtID: previous.debtID, amountMinor: previous.amountMinor) }
         }
-        guard let holdingID = row.holdingID else { return nil }
+        guard row.holdingID != nil || row.investmentID != nil else { return nil }
+        let holdingID = row.holdingID, investmentID = row.investmentID
         let amount = ((try? await store.perform { try $0.withdrawalMark(for: id) }) ?? nil)?.amountMinor
         guard await markWithdrawal(id, into: nil) else { return nil }
-        return { [self] in _ = await markWithdrawal(id, into: holdingID, amountMinor: amount) }
+        return { [self] in
+            if let investmentID { _ = await markInvestment(id, into: investmentID, amountMinor: amount) }
+            else { _ = await markWithdrawal(id, into: holdingID, amountMinor: amount) }
+        }
     }
 
     func withdrawalEstimate(_ rowID: String, into currency: String) async -> Int? {

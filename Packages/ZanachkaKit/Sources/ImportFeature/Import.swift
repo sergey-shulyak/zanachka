@@ -138,6 +138,13 @@ extension Store {
             let recurring = file.recurringMarks ?? []
             let recurringIDs = Set(try RecurringMark.where { $0.id.in(recurring.map(\.id)) }.fetchAll(db).map(\.id))
             for m in recurring where !recurringIDs.contains(m.id) { try RecurringMark.insert { m }.execute(db) }
+            let laters = file.reviewLaters ?? []
+            let laterIDs = Set(try ReviewLater.where { $0.id.in(laters.map(\.id)) }.fetchAll(db).map(\.id))
+            for l in laters where !laterIDs.contains(l.id) {
+                var row = l
+                row.transactionID = txnMap[l.transactionID] ?? l.transactionID
+                try ReviewLater.insert { row }.execute(db)
+            }
             let debts = file.debts ?? []
             let debtIDs = Set(try Debt.where { $0.id.in(debts.map(\.id)) }.fetchAll(db).map(\.id))
             for d in debts where !debtIDs.contains(d.id) { try Debt.insert { d }.execute(db) }

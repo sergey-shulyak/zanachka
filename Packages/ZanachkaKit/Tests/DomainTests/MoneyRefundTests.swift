@@ -17,6 +17,27 @@ import Testing
         #expect(Money(minor: 400_000, currency: "BTC").formatted(locale: en) == "0.004 BTC")
     }
 
+    @Test func addsUpASumTypedAsAnAmount() {
+        let uah = { (text: String) in Money.parse(text, currency: "UAH", locale: self.uk) }
+        #expect(uah("350 + 240 + 37") == 62_700)
+        #expect(uah("12,5+0,5") == 1_300)
+        #expect(uah("100 − 20 × 3 ÷ 2") == 7_000)
+        #expect(uah("100 ÷ 3 × 3") == 10_000)
+        #expect(uah("350 + ") == 35_000)
+        #expect(uah("100 ÷ 0") == nil)
+        #expect(uah("5 − 10") == nil)
+        #expect(uah("5 + + 3") == nil)
+        #expect(uah("99999999999 × 99999999999") == nil)
+        #expect(Money.parse("0.1 + 0.00000001", currency: "BTC", locale: en) == 10_000_001)
+        #expect(Money.isInvalid("1 ÷ 0", currency: "UAH", locale: uk) && !Money.isInvalid("", currency: "UAH", locale: uk))
+    }
+
+    @Test func operatorKeysReplaceAWaitingOperator() {
+        #expect(AmountSum.appending(.add, to: "350") == "350 + ")
+        #expect(AmountSum.appending(.multiply, to: "350 + ") == "350 × ")
+        #expect(AmountSum.appending(.add, to: "") == "")
+    }
+
     @Test func currencyPickerShowsSymbolsAndCoinCodes() {
         #expect(Money.symbol("UAH", locale: uk) == "₴")
         #expect(Money.symbol("USD", locale: en) == "$")

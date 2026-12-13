@@ -33,6 +33,7 @@ struct InvestmentView: View {
     let model: SavingsModel
     let id: String
     @State private var detail: InvestmentDetail?
+    @State private var usage: Store.InvestmentUsage?
     @State private var recording = false
     @State private var savedCount = 0
     @Environment(\.locale) private var locale
@@ -66,6 +67,15 @@ struct InvestmentView: View {
                 } footer: {
                     Text("investment.carried", bundle: #bundle)
                 }
+                if !d.payments.isEmpty {
+                    WalletSection {
+                        ForEach(d.payments) { PaymentRow(payment: $0, currency: d.investment.currency) }
+                    } header: {
+                        Text("investment.payments", bundle: #bundle)
+                    } footer: {
+                        if d.payments.contains(where: { !$0.counts }) { Text("investment.payments.note", bundle: #bundle) }
+                    }
+                }
                 WalletSection {
                     if d.history.count > 1 {
                         HistoryChart(history: d.history, currency: d.investment.currency)
@@ -90,11 +100,14 @@ struct InvestmentView: View {
             .listStyle(.insetGrouped)
         #endif
         .navigationTitle(detail?.investment.name ?? "")
-        .task { detail = await model.investmentDetail(id) }
+        .task {
+            detail = await model.investmentDetail(id)
+            usage = await model.investmentUsage(id)
+        }
         .modifier(
             RenameDelete(
                 name: detail?.investment.name, placeholder: Text("investment.name", bundle: #bundle),
-                message: String(localized: "investment.delete.history", bundle: .module),
+                message: deleteMessage,
                 rename: { name in
                     let saved = await model.renameInvestment(id, to: name)
                     detail = await model.investmentDetail(id)
@@ -112,6 +125,42 @@ struct InvestmentView: View {
             }
         }
         .sensoryFeedback(.success, trigger: savedCount)
+    }
+}
+
+/// A bank payment put into the investment; grey once a typed value has replaced it.
+private struct PaymentRow: View {
+    let payment: InvestmentDetail.Payment
+    let currency: String
+    @Environment(\.locale) private var locale
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    var body: some View {
+        let paid = Money(minor: payment.paidMinor, currency: payment.paidCurrency).formatted(locale: locale)
+        let layout = typeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 2)) : AnyLayout(HStackLayout(spacing: 8))
+        layout {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(payment.description).foregroundStyle(payment.counts ? Color.ink : Color.textSecondary)
+                Group {
+                    Text(payment.occurredAt, format: .dateTime.day().month(.wide).year())
+                    if payment.paidCurrency != currency, payment.minor != nil { Text(verbatim: paid) }
+                    if !payment.counts { Text("investment.payments.included", bundle: #bundle) }
+                }
+                .font(.caption)
+                .foregroundStyle(Color.textSecondary)
+            }
+            if !typeSize.isAccessibilitySize { Spacer(minLength: 0) }
+            // Without a rate only what was paid is known, and it isn't in the value yet.
+            Text(verbatim: payment.minor.map { "+" + Money(minor: $0, currency: currency).formatted(locale: locale) } ?? paid)
+                .monospacedDigit()
+                .fontDesign(.rounded)
+                .foregroundStyle(payment.counts && payment.minor != nil ? Color.ink : Color.textSecondary)
+                .lineLimit(1)
+                .minimumScaleFactor(0.6)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .combine)
     }
 }
 
@@ -161,7 +210,7 @@ struct AddInvestmentSheet: View {
                             }
                         }
                     }
-                    .disabled(name.trimmingCharacters(in: .whitespaces).isEmpty)
+                    .disabled(name.trimmingCharacters(in: .whitespaces).isEmpty || Money.isInvalid(amount, currency: currency, locale: locale))
                 }
             }
         }
@@ -169,4 +218,12 @@ struct AddInvestmentSheet: View {
     }
 
     var isDirty: Bool { !name.isEmpty || !amount.isEmpty || kind != .deposit || currency != "UAH" }
+}
+
+extension InvestmentView {
+    var deleteMessage: String {
+        var lines = [String(localized: "investment.delete.history", bundle: .module)]
+        if let usage, usage.payments > 0 { lines.append(String(localized: "investment.delete.payments \(usage.payments)", bundle: .module)) }
+        return lines.joined(separator: "\n")
+    }
 }

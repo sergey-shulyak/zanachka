@@ -61,10 +61,11 @@ import Testing
         try s.saveTaxRecipient(TaxRecipient(id: "EP", name: "ГУК", iban: "UA00", edrpou: "123", purpose: "{rnokpp}"), rnokpp: "000")
         try s.addTaxPayment(quarter: "2026-Q3", type: .ep, amountMinor: 50_000, paidAt: day)
         try s.moveTaxPayment(transactionID: "4", to: "2026-Q4")
+        try s.markLater("1", at: day)
         let file = try s.exportFile(at: day)
         for count in [file.debts?.count, file.debtRepayments?.count, file.investments?.count, file.investmentValues?.count,
                       file.taxSettings?.count, file.taxIncomes?.count, file.taxRecipients?.count, file.taxProfiles?.count,
-                      file.taxPayments?.count, file.taxPaymentQuarters?.count] {
+                      file.taxPayments?.count, file.taxPaymentQuarters?.count, file.reviewLaters?.count] {
             #expect((count ?? 0) > 0)
         }
 

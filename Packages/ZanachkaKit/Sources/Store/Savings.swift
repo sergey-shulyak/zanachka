@@ -32,6 +32,8 @@ public struct SavingsOverview: Sendable, Equatable {
     public var rates: [NBURate] = []
     /// Binance prices of the coins above.
     public var prices: [CryptoPrice] = []
+    /// Hryvnias per dollar and per euro in effect today, for the headline's display currency.
+    public var displayRates: [String: Double] = [:]
 }
 
 public struct HoldingDetail: Sendable, Equatable {
@@ -49,10 +51,26 @@ public struct HoldingDetail: Sendable, Equatable {
 }
 
 public struct InvestmentDetail: Sendable, Equatable {
+    /// A bank payment put into the investment.
+    public struct Payment: Sendable, Equatable, Identifiable {
+        public var id: String
+        public var description: String
+        public var occurredAt: Date
+        /// What it adds, in the investment's currency; nil without a rate.
+        public var minor: Int?
+        /// What left the card.
+        public var paidMinor: Int
+        public var paidCurrency: String
+        /// False once a value typed later has replaced it.
+        public var counts: Bool
+    }
+
     public var investment: Investment
     public var valueMinor: Int
     /// Typed values, newest first.
     public var history: [HoldingDetail.Value]
+    /// Newest first.
+    public var payments: [Payment]
 }
 
 extension Store {
@@ -103,7 +121,8 @@ extension Store {
             totalMinor: converted.compactMap { $0 }.reduce(0, +) + investmentsMinor,
             hasUncounted: (converted + investedUAH).contains(nil),
             cards: cards, jars: jars, holdings: held, investments: invested, investmentsMinor: investmentsMinor, rates: rates,
-            prices: try cryptoPrices().filter { coins.contains($0.id) })
+            prices: try cryptoPrices().filter { coins.contains($0.id) },
+            displayRates: Dictionary(uniqueKeysWithValues: try ["USD", "EUR"].compactMap { c in try rate(c, on: today).map { (c, $0) } }))
     }
 
     /// "Mono Black USD": monobank's card type as people know it, plus the currency.
@@ -185,9 +204,31 @@ extension Store {
         }
     }
 
-    /// Its typed values go with it.
-    public func deleteInvestment(_ id: String) throws {
+    public struct InvestmentUsage: Sendable, Equatable {
+        public var payments: Int
+    }
+
+    public func investments() throws -> [Investment] {
+        try database.read { try Investment.order(by: \.createdAt).fetchAll($0) }
+    }
+
+    public func investmentUsage(_ id: String) throws -> InvestmentUsage {
+        try database.read { db in
+            let marks = Dictionary(grouping: try WithdrawalMark.all.fetchAll(db), by: \.transactionID).values.compactMap { Self.current($0) }
+            return InvestmentUsage(payments: marks.filter { $0.investmentID == id }.count)
+        }
+    }
+
+    /// Its typed values go with it; bank rows put into it count as spending again.
+    public func deleteInvestment(_ id: String, at date: Date = Date()) throws {
         try database.write { db in
+            for rows in Dictionary(grouping: try WithdrawalMark.all.fetchAll(db), by: \.transactionID).values {
+                guard let current = Self.current(rows), current.investmentID == id else { continue }
+                let m = WithdrawalMark(
+                    id: UUID().uuidString, transactionID: current.transactionID, holdingID: nil,
+                    replaces: Self.replacing(Self.heads(rows)), decidedAt: date)
+                try WithdrawalMark.insert { m }.execute(db)
+            }
             try InvestmentValue.where { $0.investmentID.eq(id) }.delete().execute(db)
             try Investment.find(id).delete().execute(db)
         }
@@ -214,9 +255,18 @@ extension Store {
         try database.read { db in
             guard let investment = try Investment.find(id).fetchOne(db) else { return nil }
             let values = try InvestmentValue.where { $0.investmentID.eq(id) }.order { $0.recordedAt.desc() }.fetchAll(db)
+            let base = baseSnapshot(values.map { HoldingSnapshot(recordedAt: $0.recordedAt, amountMinor: $0.amountMinor) }, at: date)
+            let payments = try Self.markedPayments(currency: investment.currency, in: db) { $0.investmentID == id }
+                .sorted { $0.transaction.occurredAt > $1.transaction.occurredAt }
+                .map { t, mark, minor in
+                    InvestmentDetail.Payment(
+                        id: t.id, description: t.description, occurredAt: t.occurredAt, minor: minor,
+                        paidMinor: abs(t.amountMinor), paidCurrency: t.currency,
+                        counts: HoldingMovement(occurredAt: t.occurredAt, amountMinor: 0, recordedAt: mark.decidedAt).counts(after: base, at: date))
+                }
             return InvestmentDetail(
                 investment: investment, valueMinor: try Self.value(of: id, at: date, in: db),
-                history: values.map { .init(id: $0.id, minor: $0.amountMinor, recordedAt: $0.recordedAt) })
+                history: values.map { .init(id: $0.id, minor: $0.amountMinor, recordedAt: $0.recordedAt) }, payments: payments)
         }
     }
 
@@ -229,6 +279,9 @@ extension Store {
     static func value(of investmentID: String, at date: Date, in db: Database) throws -> Int {
         let snapshots = try InvestmentValue.where { $0.investmentID.eq(investmentID) }.fetchAll(db)
             .map { HoldingSnapshot(recordedAt: $0.recordedAt, amountMinor: $0.amountMinor) }
-        return holdingBalance(snapshots: snapshots, movements: [], at: date)
+        guard let investment = try Investment.find(investmentID).fetchOne(db) else { return 0 }
+        // Marking moves the money now, so a payment older than the typed value adds to it too; a value typed later replaces both.
+        let added = try markedMovements(currency: investment.currency, countsFromMark: true, in: db) { $0.investmentID == investmentID }
+        return holdingBalance(snapshots: snapshots, movements: added, at: date)
     }
 }

@@ -310,7 +310,7 @@ struct NewHoldingStep: View {
                         dismiss()
                     }
                 }
-                .disabled(trimmed.isEmpty)
+                .disabled(trimmed.isEmpty || Money.isInvalid(amount, currency: currency, locale: locale) || (kind == "card" && Money.isInvalid(limit, currency: currency, locale: locale)))
             }
         }
     }
@@ -395,6 +395,169 @@ struct WithdrawalPicker: View {
     }
 
     var suggested: Holding? { holdings?.first.flatMap { rank($0) < 2 ? $0 : nil } }
+}
+
+/// Marks a bank row as money put into an investment; the one in the row's currency comes first.
+struct InvestmentPicker: View {
+    let model: MonthModel
+    let row: MonthOverview.Row
+    /// Set when pushed inside the receipt: no stack of its own, and choosing closes the receipt.
+    var done: (() -> Void)?
+    @State private var investments: [Investment]?
+    @State private var values: [String: Int] = [:]
+    /// What the payment adds to an investment in another currency; absent without a rate.
+    @State private var estimates: [String: Int] = [:]
+    @State private var failed = false
+    @State private var creating = false
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.locale) private var locale
+
+    var body: some View {
+        WalletList {
+            if let investments, investments.isEmpty {
+                ContentUnavailableView {
+                    Text("investment.none", bundle: #bundle)
+                } description: {
+                    Text("investment.none.note", bundle: #bundle)
+                }
+                .listRowBackground(Color.clear)
+                Section { newButton }
+            } else if let investments {
+                WalletSection {
+                    ForEach(investments) { i in
+                        Button {
+                            Task {
+                                if await model.markInvestment(row.id, into: i.id) { finish() } else { failed = true }
+                            }
+                        } label: {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(verbatim: "\(i.name) · \(i.currency)")
+                                Group {
+                                    Text("investment.value.now \(Money(minor: values[i.id] ?? 0, currency: i.currency).formatted(locale: locale))", bundle: #bundle)
+                                    if let added = estimates[i.id] {
+                                        Text("investment.adds \(Money(minor: added, currency: i.currency).formatted(locale: locale))", bundle: #bundle)
+                                    }
+                                }
+                                .font(.footnote)
+                                .monospacedDigit()
+                                .foregroundStyle(Color.textSecondary)
+                            }
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .contentShape(.rect)
+                        }
+                    }
+                    newButton
+                } footer: {
+                    if failed {
+                        Text("save.failed", bundle: #bundle).foregroundStyle(Color.amber)
+                    } else {
+                        Text("investment.note", bundle: #bundle)
+                    }
+                }
+            } else {
+                ProgressView().frame(maxWidth: .infinity).listRowBackground(Color.clear)
+            }
+        }
+        .navigationTitle(Text("investment.title", bundle: #bundle))
+        .toolbar {
+            if done == nil {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button(role: .cancel) { dismiss() }
+                }
+            }
+        }
+        .navigationDestination(isPresented: $creating) {
+            NewInvestmentStep(model: model, row: row) { finish() }
+        }
+        .task {
+            let list = await model.investments()
+            investments = list.sorted { ($0.currency == row.currency ? 0 : 1) < ($1.currency == row.currency ? 0 : 1) }
+            values = await model.investmentValues()
+            for i in list where i.currency != row.currency {
+                estimates[i.id] = await model.withdrawalEstimate(row.id, into: i.currency)
+            }
+        }
+        .sheetStack(done == nil, detents: [.medium, .large])
+    }
+
+    var newButton: some View {
+        Button { creating = true } label: {
+            Label { Text("investment.new", bundle: #bundle) } icon: { Image(systemName: "plus") }
+        }
+    }
+
+    func finish() {
+        if let done { done() } else { dismiss() }
+    }
+}
+
+/// An investment created from a payment: the payment goes into it at once, so the typed value excludes it.
+struct NewInvestmentStep: View {
+    let model: MonthModel
+    let row: MonthOverview.Row
+    let done: () -> Void
+    @State private var name = ""
+    @State private var kind = InvestmentKind.deposit
+    @State private var currency = "UAH"
+    @State private var amount = ""
+    @State private var failed = false
+    @State private var started = false
+    @Environment(\.locale) private var locale
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    static let currencies = ["UAH", "USD", "EUR"]
+
+    var body: some View {
+        WalletForm {
+            WalletSection {
+                TextField(text: $name) { Text("investment.new.name", bundle: #bundle) }
+                Picker(selection: $kind) {
+                    Text("investment.kind.deposit", bundle: #bundle).tag(InvestmentKind.deposit)
+                    Text("investment.kind.bonds", bundle: #bundle).tag(InvestmentKind.bonds)
+                    Text("investment.kind.stocks", bundle: #bundle).tag(InvestmentKind.stocks)
+                    Text("investment.kind.other", bundle: #bundle).tag(InvestmentKind.other)
+                } label: {
+                    Text("investment.kind", bundle: #bundle)
+                }
+                .pickerStyle(navigationLinkAt: typeSize)
+                Picker(selection: $currency) {
+                    ForEach(Self.currencies, id: \.self) { Text(verbatim: Money.pickerName($0, locale: locale)) }
+                } label: {
+                    Text("loan.currency", bundle: #bundle)
+                }
+                .pickerStyle(navigationLinkAt: typeSize)
+                AmountRow(Text("investment.new.value", bundle: #bundle), text: $amount, currency: currency)
+            } footer: {
+                if failed {
+                    Text("save.failed", bundle: #bundle).foregroundStyle(Color.amber)
+                } else {
+                    Text("investment.new.note", bundle: #bundle)
+                }
+            }
+        }
+        .navigationTitle(Text("investment.new.title", bundle: #bundle))
+        .inlineTitleAtAccessibilitySizes()
+        .toolbar {
+            ToolbarItem(placement: .confirmationAction) {
+                Button(role: .confirm) {
+                    guard let minor else { return }
+                    Task {
+                        if await model.addInvestment(from: row.id, name: trimmed, kind: kind, currency: currency, amountMinor: minor) { done() } else { failed = true }
+                    }
+                }
+                .disabled(trimmed.isEmpty || minor == nil)
+            }
+        }
+        .task {
+            guard !started else { return }
+            started = true
+            if Self.currencies.contains(row.currency) { currency = row.currency }
+        }
+    }
+
+    /// Empty means 0; nil when the text is not an amount.
+    var minor: Int? { amount.isEmpty ? 0 : Money.parse(amount, currency: currency, locale: locale) }
+    var trimmed: String { name.trimmingCharacters(in: .whitespaces) }
 }
 
 /// The coins a withdrawal bought, pre-filled from the current price; the user types what actually arrived.

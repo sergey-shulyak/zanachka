@@ -49,7 +49,7 @@ public struct WalletForm<Content: View>: View {
     public var body: some View {
         Form { content.listRowBackground(Color.paper) }
             .scrollContentBackground(.hidden)
-            .background(.leather)
+            .background { Rectangle().fill(.leather).ignoresSafeArea() }
     }
 }
 
@@ -153,16 +153,6 @@ public enum CategoryStyle {
 
     /// Every category to pick from, income last.
     public static var allKeys: [String] { expenseKeys + BuiltInCategory.income }
-
-    /// Symbols offered for a new category.
-    public static let customSymbols = [
-        "cup.and.saucer.fill", "wineglass.fill", "birthday.cake.fill", "carrot.fill", "fuelpump.fill", "car.fill",
-        "bicycle", "airplane", "bed.double.fill", "house.fill", "wrench.and.screwdriver.fill", "hammer.fill",
-        "leaf.fill", "tree.fill", "pawprint.fill", "figure.and.child.holdinghands", "stroller.fill", "graduationcap.fill",
-        "book.fill", "gamecontroller.fill", "music.note", "film.fill", "camera.fill", "desktopcomputer",
-        "iphone", "tshirt.fill", "bag.fill", "gift.fill", "heart.fill", "cross.case.fill",
-        "pills.fill", "dumbbell.fill", "scissors", "sparkles", "building.2.fill", "star.fill",
-    ]
 
     /// The family's engraving ink; income and unknown keys keep the accent, so spending never reads as income.
     public static func ink(_ key: String) -> Color {

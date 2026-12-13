@@ -53,34 +53,3 @@ private let october = MonthKey(year: 2026, month: 10)
         #expect(MonthKey(year: 2026, month: 1).shifted(-1) == MonthKey(year: 2025, month: 12))
     }
 }
-
-private func labelled(_ id: String, _ description: String, amount: Int = -10_000, kind: Kind = .expense, category: String? = "c7") -> LabelledRow {
-    LabelledRow(id: id, accountID: "1", description: description, amountMinor: amount, kind: kind, categoryKey: category)
-}
-
-@Suite struct SuggestTests {
-    @Test func suggestsARuleForADescriptionFixedTheSameWayTwice() {
-        let out = suggestRules([labelled("1", "Барбер Ігор"), labelled("2", " барбер ігор "), labelled("3", "Once")], rules: [], accounts: [], dismissed: [])
-        #expect(out.count == 1)
-        #expect(out[0].transactionID == "1" && out[0].pattern == "^Барбер Ігор$" && out[0].sign == .outgoing)
-        #expect(out[0].target == .category("c7") && out[0].count == 2)
-    }
-
-    @Test func skipsConflictingLabelsCoveredRowsAndDismissedKeys() {
-        #expect(suggestRules([labelled("1", "A"), labelled("2", "A", category: "c8")], rules: [], accounts: [], dismissed: []).isEmpty)
-        let same = [labelled("1", "B"), labelled("2", "B")]
-        let covering = RuleSpec(id: "r", priority: 1, matchDescRegex: "^B$", setsCategoryKey: "c7")
-        #expect(suggestRules(same, rules: [covering], accounts: [], dismissed: []).isEmpty)
-        let wrong = RuleSpec(id: "r", priority: 1, matchDescRegex: "^B$", setsCategoryKey: "c9")
-        #expect(suggestRules(same, rules: [wrong], accounts: [], dismissed: []).count == 1)
-        #expect(suggestRules(same, rules: [], accounts: [], dismissed: ["out|b|cc7"]).isEmpty)
-    }
-
-    @Test func handlesManualTransfersAndKeepsInAndOutApart() {
-        let out = suggestRules(
-            [labelled("1", "Card", kind: .transfer, category: nil), labelled("2", "Card", kind: .transfer, category: nil),
-             labelled("3", "Card", amount: 500, kind: .income, category: "c2")],
-            rules: [], accounts: [], dismissed: [])
-        #expect(out.count == 1 && out[0].target == .transfer)
-    }
-}

@@ -8,6 +8,7 @@ public struct SavingsView: View {
     @State private var adding = false
     @State private var addingCard = false
     @State private var addingInvestment = false
+    @AppStorage(DisplayCurrency.key) private var storedCurrency = DisplayCurrency.uah.rawValue
     @Environment(\.locale) private var locale
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -16,26 +17,35 @@ public struct SavingsView: View {
     public var body: some View {
         WalletList {
             if let o = model.overview {
+                let currency = DisplayCurrency(stored: storedCurrency)
+                let rate = o.displayRates[currency.rawValue]
+                let total = currency.money(o.totalMinor, rate: rate)
                 Section {
                     VStack(spacing: 4) {
                         Text("savings.headline", bundle: #bundle)
                             .font(.subheadline)
                             .foregroundStyle(Color.ink.opacity(0.85))
-                        Text(Money.uah(o.totalMinor).formatted(locale: locale))
+                        Text(total.formatted(locale: locale))
                             .font(.amount())
                             .monospacedDigit()
                             .fontDesign(.rounded)
                             .minimumScaleFactor(0.5)
                             .lineLimit(1)
                             .foregroundStyle(Color.ink)
-                            .contentTransition(.numericText(value: Double(o.totalMinor)))
-                            .animation(Motion.value.unless(reduceMotion), value: o.totalMinor)
+                            .contentTransition(.numericText(value: Double(total.minor)))
+                            .animation(Motion.value.unless(reduceMotion), value: total.minor)
                         if !o.investments.isEmpty {
-                            Text("savings.investments.included \(Money.uah(o.investmentsMinor).formatted(locale: locale))", bundle: #bundle)
+                            Text("savings.investments.included \(currency.money(o.investmentsMinor, rate: rate).formatted(locale: locale))", bundle: #bundle)
                                 .font(.footnote)
                                 .monospacedDigit()
                                 .fontDesign(.rounded)
                                 .foregroundStyle(Color.textSecondary)
+                        }
+                        if currency != .uah {
+                            Text(rate == nil ? "currency.note.none" : "currency.note.rate", bundle: #bundle)
+                                .font(.footnote)
+                                .foregroundStyle(Color.textSecondary)
+                                .multilineTextAlignment(.center)
                         }
                         if o.hasUncounted {
                             Text("savings.uncounted", bundle: #bundle)
@@ -79,7 +89,7 @@ public struct SavingsView: View {
                 }
                 WalletSection {
                     ForEach(o.holdings) { item in
-                        NavigationLink(value: item.id) { ItemRow(item: item, symbol: "banknote") }
+                        NavigationLink(value: item.id) { ItemRow(item: item, symbol: "banknote", coin: .coin(item.currency)) }
                     }
                     Button { adding = true } label: {
                         Label { Text("savings.holding.add", bundle: #bundle) } icon: { Image(systemName: "plus") }
@@ -117,8 +127,7 @@ public struct SavingsView: View {
         .inlineTitleAtAccessibilitySizes()
         .navigationDestination(for: String.self) { HoldingView(model: model, id: $0) }
         .navigationDestination(for: InvestmentLink.self) { InvestmentView(model: model, id: $0.id) }
-        .refreshable { await model.refresh() }
-        .refreshTitle(.rates)
+        .pullToRefresh(.rates) { await model.refresh() }
         .task { await model.refresh(onlyIfStale: true) }
         .task { await model.followChanges() }
         .sheet(isPresented: $adding) { AddHoldingSheet(model: model) }
@@ -172,6 +181,8 @@ func cardSymbol(_ type: String?) -> String {
 struct ItemRow: View {
     let item: SavingsOverview.Item
     let symbol: String
+    /// Shown instead of `symbol`.
+    var coin: Image?
     @Environment(\.locale) private var locale
     @Environment(\.dynamicTypeSize) private var typeSize
 
@@ -179,7 +190,7 @@ struct ItemRow: View {
         // At accessibility sizes the amount moves under the name, as in DayRow.
         let tall = typeSize.isAccessibilitySize
         HStack(alignment: tall ? .top : .center, spacing: 12) {
-            Image(systemName: symbol)
+            (coin ?? Image(systemName: symbol))
                 .foregroundStyle(Color.accent)
                 .frame(minWidth: 28)
                 .accessibilityHidden(true)
@@ -276,7 +287,10 @@ struct PriceRow: View {
                 .fontDesign(.rounded)
                 .foregroundStyle(Color.ink)
         } label: {
-            Text(verbatim: "1 \(price.id) =")
+            HStack(spacing: 6) {
+                Image.coin(price.id)?.foregroundStyle(Color.accent).accessibilityHidden(true)
+                Text(verbatim: "1 \(price.id) =")
+            }
         }
     }
 }

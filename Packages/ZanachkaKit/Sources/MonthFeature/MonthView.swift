@@ -30,6 +30,7 @@ public struct MonthView: View {
     /// A finger is on the list: only then does overscroll count as a pull, not the bounce of a fling to the top.
     @State private var dragging = false
     @Environment(\.scenePhase) private var scenePhase
+    @AppStorage(DisplayCurrency.key) private var storedCurrency = DisplayCurrency.uah.rawValue
     @Environment(\.locale) private var locale
     /// False on the onboarding sample, where nothing is added.
 
@@ -37,12 +38,15 @@ public struct MonthView: View {
         self.model = model
     }
 
+    private var currency: DisplayCurrency { DisplayCurrency(stored: storedCurrency) }
+
     public var body: some View {
         WalletList {
             if let o = model.overview {
                 WalletSection {
                     MonthHeader(
                         months: model.pageMonths, shown: model.month, pages: model.pages, page: $page, selection: $lobe, group: $group,
+                        currency: currency, rate: model.rate(currency, for: model.month),
                         width: rowWidth, drawnMonth: drawnMonth, sync: rosetteSync,
                         syncProgress: model.syncProgress,
                         pull: canPull || launched ? pull : 0, launched: launched, onPull: canPull ? { Task { await model.pullToSync() } } : nil,
@@ -54,7 +58,7 @@ public struct MonthView: View {
                     .listRowBackground(Color.clear)
                 } header: {
                     UpdateNote(
-                        synced: model.hasBank == false ? nil : model.lastSynced, progress: model.syncProgress, pull: canPull ? pull : 0,
+                        synced: model.hasBank == false ? nil : model.lastSynced, progress: model.syncProgress, pull: canPull || launched ? pull : 0,
                         side: MonthHeader.side(for: rowWidth)
                     )
                     .padding(.horizontal, sectionMargin)
@@ -113,6 +117,7 @@ public struct MonthView: View {
                             later: { await model.later($0) },
                             undo: { Task { await model.undoReview() } },
                             withdraw: { action = .withdraw($0) },
+                            invest: { action = .invest($0) },
                             always: { await model.alwaysPut($0, in: $1) },
                             create: { await model.addCategory($0) })
                         .padding(.horizontal, sectionMargin)
@@ -127,7 +132,7 @@ public struct MonthView: View {
                 }
                 if !o.categories.isEmpty {
                     WalletSection {
-                        TopCategories(categories: o.categories, namespace: categories)
+                        TopCategories(categories: o.categories, namespace: categories, currency: currency, rate: model.rate(currency, for: model.month))
                             .listRowBackground(marginReader)
                     } header: {
                         Text("month.categoriesHeader", bundle: #bundle)
@@ -184,6 +189,8 @@ public struct MonthView: View {
         .onDisappear { onScreen = false }
         .task { await model.reload() }
         .task { await model.followChanges() }
+        // After a currency switch or a swipe, only the missing month-end rates are fetched; sums are not recomputed.
+        .task(id: "\(storedCurrency)|\(model.month)|\(model.pages.count)") { await model.loadRates(for: currency) }
         .navigationDestination(for: CategoriesRoute.self) { _ in
             CategoriesView(model: model, namespace: categories)
         }
@@ -212,6 +219,7 @@ public struct MonthView: View {
         .onScrollGeometryChange(for: CGFloat.self) { max(0, -($0.contentOffset.y + $0.contentInsets.top)) } action: { _, new in
             let next = dragging || launched ? new : 0
             if pull != next { pull = next }
+            if launched, next == 0, model.syncProgress != nil { launched = false }
         }
         // Letting go past the threshold starts the sync; the rosette's spin takes over from the pull.
         .onScrollPhaseChange { old, new in
@@ -220,12 +228,19 @@ public struct MonthView: View {
                 launched = true
                 Task {
                     await model.pullToSync()
-                    // The spin has the angle by now; without a sync the rosette eases back.
-                    withAnimation(Motion.quick.unless(reduceMotion)) { launched = false }
+                    // Lets the started sync report itself.
+                    await Task.yield()
+                    if model.syncProgress == nil {
+                        withAnimation(Motion.quick.unless(reduceMotion)) { launched = false }
+                    } else if pull == 0 {
+                        launched = false
+                    }
                 }
             }
         }
-        .onChange(of: model.syncProgress == nil) { _, idle in if !idle { lobe = nil; group = nil } }
+        .onChange(of: model.syncProgress == nil) { _, idle in
+            if idle { launched = false } else { lobe = nil; group = nil }
+        }
     }
 
     /// A card row's background that reports the list's side margin; the header row has none to read.
@@ -308,6 +323,9 @@ struct MonthHeader: View {
     @Binding var page: MonthKey?
     @Binding var selection: String?
     @Binding var group: CategoryFamily?
+    /// The totals in the centre are shown in this currency at `rate`; percentages stay as computed.
+    var currency: DisplayCurrency = .uah
+    var rate: Double?
     /// The header row's width.
     var width: CGFloat
     var drawnMonth: MonthKey?
@@ -353,6 +371,13 @@ struct MonthHeader: View {
                     .scaleEffect(reduceMotion ? 1 : 1 + 0.12 * min(pull, Self.trigger) / Self.trigger)
                     .animation(Motion.quick.unless(reduceMotion), value: pull == 0)
                 centre
+            }
+            if currency != .uah {
+                Text(rate == nil ? "currency.note.none" : "currency.note.rate", bundle: #bundle)
+                    .font(.footnote)
+                    .foregroundStyle(Color.textSecondary)
+                    .multilineTextAlignment(.center)
+                    .padding(.horizontal, 16)
             }
             if !rosette.lobes.isEmpty { RosetteLegend(rosette, selection: $group) }
         }
@@ -484,8 +509,9 @@ struct MonthHeader: View {
                     .foregroundStyle(Color.ink.opacity(0.85))
             }
             let amount = groupTotal?.spentMinor ?? lobe?.spentMinor ?? spent
-            Text(Money.uah(amount).formatted(locale: locale))
-                .contentTransition(.numericText(value: Double(amount)))
+            let shownAmount = currency.money(amount, rate: rate)
+            Text(shownAmount.formatted(locale: locale))
+                .contentTransition(.numericText(value: Double(shownAmount.minor)))
                 .font(.amount())
                 .monospacedDigit()
                 .fontDesign(.rounded)
@@ -516,7 +542,7 @@ struct MonthHeader: View {
         .allowsHitTesting(selection != nil || group != nil)
         .animation(Motion.quick.unless(reduceMotion), value: selection)
         .animation(Motion.quick.unless(reduceMotion), value: group)
-        .animation(Motion.value.unless(reduceMotion), value: spent)
+        .animation(Motion.value.unless(reduceMotion), value: currency.money(spent, rate: rate).minor)
         .accessibilityElement(children: .combine)
         // Stays in place across months, so VoiceOver keeps its focus while adjusting.
         .accessibilityValue(Text(shown.date, format: .dateTime.month(.wide).year()))
@@ -662,6 +688,7 @@ public struct DayRow: View {
 
     var symbol: String {
         switch row.kind {
+        case .transfer where row.investmentID != nil: "chart.line.uptrend.xyaxis"
         case .transfer: "arrow.left.arrow.right"
         case .exchange: "dollarsign.arrow.circlepath"
         default: row.categoryKey.map(CategoryStyle.symbol) ?? "questionmark.circle"
@@ -673,6 +700,7 @@ public struct DayRow: View {
         case .transfer where row.isManual: Text("row.transfer", bundle: #bundle)
         case .transfer where row.debtID != nil: Text("row.repayment", bundle: #bundle)
         case .transfer where row.loanDebtID != nil: Text("row.loan", bundle: #bundle)
+        case .transfer where row.investmentID != nil: Text("row.investment", bundle: #bundle)
         case .transfer where row.holdingID != nil: Text("row.withdrawal", bundle: #bundle)
         case .transfer: Text("row.transfer", bundle: #bundle)
         case .exchange: Text("row.exchange", bundle: #bundle)
@@ -748,6 +776,7 @@ struct UpdateNote: View {
     @Environment(\.locale) private var locale
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @ScaledMetric(relativeTo: .footnote) private var line: CGFloat = 18
+    @Environment(\.dynamicTypeSize) private var textSize
 
     var body: some View {
         let old = synced.map { !Calendar.current.isDateInToday($0) && !Calendar.current.isDateInYesterday($0) } ?? false
@@ -758,7 +787,7 @@ struct UpdateNote: View {
         let lines = Self.lineCount(synced: synced, progress: progress, restingStale: old)
         let reserved = lines > 0 ? CGFloat(lines) * line + 8 : 0
         VStack(spacing: 2) {
-            if let synced, pulling || old || progress != nil {
+            if let synced, progress != nil ? textSize <= .xLarge || old : pulling || old {
                 Text("month.updated \(Self.day(synced)) \(synced.formatted(date: .omitted, time: .shortened))", bundle: #bundle)
                     .foregroundStyle(old ? Color.amber : Color.textSecondary)
             }
@@ -772,6 +801,8 @@ struct UpdateNote: View {
             }
         }
         .font(.footnote)
+        // Taller text would reach under the bar's buttons.
+        .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
         .textCase(nil)
         .multilineTextAlignment(.center)
         .foregroundStyle(Color.textSecondary)
@@ -790,10 +821,10 @@ struct UpdateNote: View {
     }
 
     static func lineCount(synced: Date?, progress: SyncProgress?, restingStale: Bool) -> Int {
-        guard let progress else { return restingStale ? 1 : 0 }
-        var lines = synced == nil ? 0 : 1
-        if case .history = progress.stage { lines += 2 } else { lines += 1 }
-        return lines
+        let resting = restingStale ? 1 : 0
+        // Two lines fit above the rosette. Room added as a sync starts would shove the list while it springs back.
+        guard case .history = progress?.stage else { return resting }
+        return max(resting, synced == nil ? 0 : 1)
     }
 
     /// "yesterday" for today and yesterday, else "Oct 2".

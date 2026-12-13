@@ -8,7 +8,7 @@ struct CustomCategoriesRoute: Hashable {}
 /// What the editor saves: a name as typed, a symbol and a family ink.
 struct CategoryDraft: Equatable, Sendable {
     var name = ""
-    var symbol = CategoryStyle.customSymbols[0]
+    var symbol = CategoryIconGroup.all[0].symbols[0]
     var family = CategoryFamily.lifestyle.rawValue
 
     var trimmedName: String { name.trimmingCharacters(in: .whitespacesAndNewlines) }
@@ -158,22 +158,32 @@ struct CategoryEditor: View {
                     Text("categories.family", bundle: #bundle)
                 }
                 WalletSection {
-                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 44), spacing: 8)], spacing: 8) {
-                        ForEach(CategoryStyle.customSymbols, id: \.self) { symbol in
-                            let chosen = symbol == draft.symbol
-                            Button { draft.symbol = symbol } label: {
-                                Image(systemName: symbol)
-                                    .font(.title3)
-                                    .frame(minWidth: 44, minHeight: 44)
-                                    .foregroundStyle(chosen ? ink : Color.ink.opacity(0.6))
-                                    .background(chosen ? ink.opacity(0.15) : .clear, in: .rect(cornerRadius: 10))
-                                    .contentShape(.rect(cornerRadius: 10))
+                    ForEach(CategoryIconGroup.all) { group in
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(group.name)
+                                .font(.footnote)
+                                .foregroundStyle(Color.textSecondary)
+                                .accessibilityAddTraits(.isHeader)
+                            LazyVGrid(columns: [GridItem(.adaptive(minimum: 44), spacing: 8)], spacing: 8) {
+                                ForEach(group.symbols, id: \.self) { symbol in
+                                    let chosen = symbol == draft.symbol
+                                    Button { draft.symbol = symbol } label: {
+                                        Image(systemName: symbol)
+                                            .font(.title3)
+                                            .frame(minWidth: 44, minHeight: 44)
+                                            .foregroundStyle(chosen ? ink : Color.ink.opacity(0.6))
+                                            .background(chosen ? ink.opacity(0.15) : .clear, in: .rect(cornerRadius: 10))
+                                            .contentShape(.rect(cornerRadius: 10))
+                                    }
+                                    .buttonStyle(.plain)
+                                    .accessibilityLabel(CategoryIconGroup.name(of: symbol))
+                                    .accessibilityAddTraits(chosen ? .isSelected : [])
+                                }
                             }
-                            .buttonStyle(.plain)
-                            .accessibilityAddTraits(chosen ? .isSelected : [])
                         }
+                        .padding(.vertical, 4)
+                        .listRowSeparator(.hidden)
                     }
-                    .padding(.vertical, 4)
                 } header: {
                     Text("categories.symbol", bundle: #bundle)
                 }

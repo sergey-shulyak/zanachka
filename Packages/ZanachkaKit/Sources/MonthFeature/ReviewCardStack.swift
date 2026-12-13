@@ -14,6 +14,7 @@ struct ReviewCardStack: View {
     var later: (String) async -> Void = { _ in }
     var undo: () -> Void = {}
     var withdraw: (MonthOverview.Row) -> Void = { _ in }
+    var invest: (MonthOverview.Row) -> Void = { _ in }
     /// "Always put X in Y" from the card, once the user chose the same category twice for this merchant.
     var always: (MonthOverview.Row, String) async -> Void = { _, _ in }
     /// "New category" in the picker; nil hides it.
@@ -30,6 +31,7 @@ struct ReviewCardStack: View {
     @State private var picking: MonthOverview.ReviewItem?
     /// Chosen in the picker; its own sheet opens once the picker is gone.
     @State private var withdrawing: MonthOverview.Row?
+    @State private var investing: MonthOverview.Row?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.locale) private var locale
     @Environment(\.dynamicTypeSize) private var typeSize
@@ -74,9 +76,15 @@ struct ReviewCardStack: View {
             if let row = withdrawing {
                 withdrawing = nil
                 withdraw(row)
+            } else if let row = investing {
+                investing = nil
+                invest(row)
             }
         }) { item in
-            CategoryPicker(selected: nil, withdraw: { withdrawing = item.row }, create: create) { key in
+            CategoryPicker(
+                selected: nil, withdraw: { withdrawing = item.row },
+                invest: item.row.kind == .expense && item.row.amountMinor < 0 ? { investing = item.row } : nil, create: create
+            ) { key in
                 picks += 1
                 commit(item, .sort(key))
             }
@@ -376,11 +384,15 @@ struct ReviewCardStack: View {
             commit(item, .sort(key))
         } label: {
             // Icon and text spelled out: an automatic Label dropped its title in the one-line layout.
+            // The icon goes first when the name doesn't fit beside it, then a second line, so a long name never breaks mid-word.
+            let name = Text(CategoryStyle.name(key)).multilineTextAlignment(.center)
             wide(
-                HStack(spacing: 6) {
-                    // The name alone at accessibility sizes, so it doesn't break mid-word.
-                    if !typeSize.isAccessibilitySize { Image(systemName: CategoryStyle.symbol(key)) }
-                    Text(CategoryStyle.name(key)).lineLimit(2).multilineTextAlignment(.center)
+                ViewThatFits(in: .horizontal) {
+                    if !typeSize.isAccessibilitySize {
+                        HStack(spacing: 6) { Image(systemName: CategoryStyle.symbol(key)); name }.lineLimit(1)
+                    }
+                    name.lineLimit(1)
+                    name.lineLimit(2)
                 })
         }
         .tint(Color.accent)
@@ -412,6 +424,8 @@ struct CategoryPicker: View {
     let selected: String?
     /// Offers "Withdrawal" above the categories; nil hides it.
     var withdraw: (() -> Void)?
+    /// Offers "Put into investment" beside it; nil hides it.
+    var invest: (() -> Void)?
     /// Offers "New category" below them; the new one is chosen. nil hides it.
     var create: CreateCategory?
     let choose: (String) -> Void
@@ -438,6 +452,15 @@ struct CategoryPicker: View {
                                 finish()
                             } label: {
                                 Label { Text("review.withdrawal", bundle: #bundle) } icon: { Image(systemName: "banknote") }
+                            }
+                            .tint(Color.accent)
+                        }
+                        if let invest {
+                            Button {
+                                invest()
+                                finish()
+                            } label: {
+                                Label { Text("month.investment", bundle: #bundle) } icon: { Image(systemName: "chart.line.uptrend.xyaxis") }
                             }
                             .tint(Color.accent)
                         }
@@ -481,6 +504,19 @@ struct CategoryPicker: View {
                             .controlSize(.large)
                             .tint(Color.accent)
                             .padding([.horizontal, .top])
+                        }
+                        if let invest {
+                            Button {
+                                invest()
+                                finish()
+                            } label: {
+                                Label { Text("month.investment", bundle: #bundle) } icon: { Image(systemName: "chart.line.uptrend.xyaxis") }
+                                    .frame(maxWidth: .infinity, minHeight: 36)
+                            }
+                            .buttonStyle(.bordered)
+                            .controlSize(.large)
+                            .tint(Color.accent)
+                            .padding(.horizontal)
                         }
                         LazyVGrid(columns: [GridItem(.adaptive(minimum: stampWidth), spacing: 12)], spacing: 12) {
                             ForEach(keys, id: \.self) { key in
@@ -571,5 +607,5 @@ struct CategoryPicker: View {
 }
 
 #Preview("Picker from Review") {
-    CategoryPicker(selected: nil, withdraw: {}) { _ in }
+    CategoryPicker(selected: nil, withdraw: {}, invest: {}) { _ in }
 }

@@ -283,6 +283,9 @@ struct RosetteDrawing: View {
 
     var selected: String? { selection?.wrappedValue }
     var moving: Bool { sync == .turning && !reduceMotion }
+    /// The pull's share of the angle. Held while the spin takes it over: dropped a frame early, it would ease out on top of the spin.
+    var pulled: Double { spinStart != nil ? 0 : moving ? handedOver : pullTurn }
+    private var handedOver: Double { pullTurn != 0 ? pullTurn : lastPull }
 
     var body: some View {
         // Ticks only while a sync turns the rosette; paused, it draws nothing new.
@@ -305,7 +308,7 @@ struct RosetteDrawing: View {
         .onChange(of: moving, initial: true) { _, moving in
             if moving {
                 rest = .still
-                spinFrom = pullTurn != 0 ? pullTurn : lastPull
+                spinFrom = handedOver
                 spinKick = spinFrom != 0
                 lastPull = 0
                 spinStart = .now
@@ -355,8 +358,7 @@ struct RosetteDrawing: View {
             }
         }
         .sensoryFeedback(.selection, trigger: glided) { _, new in new != nil }
-        // The spin owns the angle once it runs; the pull's share fades out underneath it.
-        .rotationEffect(.degrees(turn + pose.turn + (spinStart == nil ? pullTurn : 0)))
+        .rotationEffect(.degrees(turn + pose.turn + pulled))
         .aspectRatio(1, contentMode: .fit)
     }
 
@@ -384,7 +386,7 @@ struct RosetteDrawing: View {
                 .foregroundStyle(CategoryStyle.ink(lobe.key))
                 .opacity(!symbolsShown ? 0 : (selected == nil || selected == lobe.key) && (highlight == nil || highlight == lobe.family) ? 1 : 0.25)
                 // The rosette's turn carries the position round with the fin; this keeps the glyph upright.
-                .rotationEffect(.degrees(-(turn + pose.turn + (spinStart == nil ? pullTurn : 0))))
+                .rotationEffect(.degrees(-(turn + pose.turn + pulled)))
                 .position(center)
                 // Follows the fin's angle and reach (animated like the lobe itself) and its breath.
                 .modifier(SymbolPlacement(angle: lobe.angle, reach: lobe.reach, breath: pose.breath(i), fit: fit))

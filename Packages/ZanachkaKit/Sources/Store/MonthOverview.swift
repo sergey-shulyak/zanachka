@@ -17,6 +17,8 @@ public struct MonthOverview: Sendable, Equatable {
         public var opCurrency: String?
         /// A manual entry's source holding, or the holding a withdrawal went into.
         public var holdingID: String?
+        /// The investment a bank row was put into.
+        public var investmentID: String?
         /// The card or holding the money came from, as people know it, e.g. "Mono Black UAH" or "Cash $".
         public var source: String?
         /// The debt a bank row repays; it then counts as neither spending nor income.
@@ -219,7 +221,9 @@ extension Store {
             d.categoryKey = keys.resolve(d.categoryKey)
             return d
         }
-        let withdrawn: [String: String] = Dictionary(grouping: marks, by: \.transactionID).compactMapValues { Self.current($0)?.holdingID }
+        let currentMarks = Dictionary(grouping: marks, by: \.transactionID).compactMapValues { Self.current($0) }
+        let withdrawn = currentMarks.compactMapValues(\.holdingID)
+        let invested = currentMarks.compactMapValues(\.investmentID)
         let context = ClassifyContext(
             accounts: accounts.map {
                 AccountInfo(
@@ -265,16 +269,17 @@ extension Store {
             // Cash taken out into a holding is a move of the user's own money; what it buys is typed by hand.
             // A debt repayment is neither: the money was owed.
             let holdingID = withdrawn[t.id]
+            let investmentID = invested[t.id]
             let debtID = snap.repaid[t.id]
             let loanID = snap.loans[t.id]
-            let isTransfer = holdingID != nil || debtID != nil || loanID != nil
+            let isTransfer = holdingID != nil || investmentID != nil || debtID != nil || loanID != nil
             let remembered = memory[Self.merchantKey(t.description, mcc: t.mcc)]
             let uah = t.opCurrency == "UAH" ? t.opAmountMinor : book.uah(t.amountMinor, t.currency, at: t.occurredAt)
             return Classified(
                 row: .init(
                     id: t.id, occurredAt: t.occurredAt, description: t.description, amountMinor: t.amountMinor,
                     currency: t.currency, kind: isTransfer ? .transfer : t.kind, categoryKey: t.categoryKey,
-                    isManual: false, opCurrency: t.opCurrency, holdingID: holdingID,
+                    isManual: false, opCurrency: t.opCurrency, holdingID: holdingID, investmentID: investmentID,
                     source: sources[t.accountID].flatMap { $0.isEmpty ? nil : $0 }, debtID: debtID, loanDebtID: loanID),
                 mcc: t.mcc, needsReview: !isTransfer && t.needsReview,
                 remembered: t.needsReview ? remembered?.key : nil, rememberedTimes: t.needsReview ? remembered?.times ?? 0 : 0, uahMinor: uah)

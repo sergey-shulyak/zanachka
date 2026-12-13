@@ -103,6 +103,23 @@
         }
       }
     },
+    "connect.error.save" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The token couldn’t be saved on this device. Try again."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Не вдалося зберегти токен на цьому пристрої. Спробуйте ще раз."
+          }
+        }
+      }
+    },
     "connect.error.token" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -466,13 +483,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Your data is stored only on this device and protected by its passcode. Your monobank token never leaves it."
+            "value" : "Your data is stored only on this device and protected by iOS and its passcode. Your monobank token is not synced."
           }
         },
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Ваші дані зберігаються лише на цьому пристрої та захищені його кодом-паролем. Токен monobank ніколи його не залишає."
+            "value" : "Ваші дані зберігаються лише на цьому пристрої та захищені iOS і його кодом-паролем. Токен monobank не синхронізується."
           }
         }
       }
@@ -483,13 +500,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Entries are encrypted on this device before they upload. With Advanced Data Protection turned on in iCloud settings, only your devices hold the keys. Without it, Apple keeps them, as for most iCloud data."
+            "value" : "Entries are encrypted on this device before they upload. With Advanced Data Protection turned on in iCloud settings, only your devices hold the keys. Without it, Apple keeps them, as for most iCloud data. Item identifiers and counts are not encrypted."
           }
         },
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Записи шифруються на цьому пристрої ще до вивантаження. Якщо в налаштуваннях iCloud увімкнено Розширений захист даних, ключі є лише на ваших пристроях. Без нього ключі зберігає Apple, як і для більшості даних iCloud."
+            "value" : "Записи шифруються на цьому пристрої ще до вивантаження. Якщо в налаштуваннях iCloud увімкнено Розширений захист даних, ключі є лише на ваших пристроях. Без нього ключі зберігає Apple, як і для більшості даних iCloud. Ідентифікатори та кількість записів не шифруються."
           }
         }
       }
@@ -585,13 +602,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Keep the same data on your iPhone, iPad and Mac. It is encrypted in your private iCloud, and turning sync off later keeps your data here."
+            "value" : "Keep the same data on your other devices. It is encrypted in your private iCloud, and turning sync off later keeps your data here."
           }
         },
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Однакові дані на iPhone, iPad і Mac. Вони зашифровані у вашому приватному iCloud, а якщо згодом вимкнути синхронізацію, залишаться тут."
+            "value" : "Однакові дані на ваших інших пристроях. Вони зашифровані у вашому приватному iCloud, а якщо згодом вимкнути синхронізацію, залишаться тут."
           }
         }
       }

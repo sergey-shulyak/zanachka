@@ -73,7 +73,7 @@ struct ConflictRow: View {
         case .category(let key?, _): Text(CategoryStyle.name(key))
         case .category(nil, Kind.transfer.rawValue?): Text("row.transfer", bundle: #bundle)
         case .category: Text("row.unsorted", bundle: #bundle)
-        case .withdrawal(_, let name?, _): Text("conflict.withdrawal \(name)", bundle: #bundle)
+        case .withdrawal(_, _, let name?, _): Text("conflict.withdrawal \(name)", bundle: #bundle)
         case .withdrawal: Text("conflict.notWithdrawal", bundle: #bundle)
         }
     }

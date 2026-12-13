@@ -31,7 +31,7 @@ public struct PaymentRow: View {
                 }
             }
             // A full swipe would take a withdrawal or repayment off at once and change balances.
-            .swipeActions(allowsFullSwipe: row.debtID == nil && row.holdingID == nil && row.loanDebtID == nil) { RowActions(row: row, model: model, swipe: true) { action = $0 } }
+            .swipeActions(allowsFullSwipe: row.debtID == nil && row.holdingID == nil && row.investmentID == nil && row.loanDebtID == nil) { RowActions(row: row, model: model, swipe: true) { action = $0 } }
             .contextMenu { RowActions(row: row, model: model) { action = $0 } }
             .accessibilityActions { RowActions(row: row, model: model) { action = $0 } }
     }
@@ -94,6 +94,8 @@ struct RowActionSheet: View {
                 }, done: done)
         case .withdraw(let row):
             WithdrawalPicker(model: model, row: row, done: done)
+        case .invest(let row):
+            InvestmentPicker(model: model, row: row, done: done)
         case .repay(let row):
             RepaymentPicker(model: model, row: row, done: done)
         case .lend(let row):

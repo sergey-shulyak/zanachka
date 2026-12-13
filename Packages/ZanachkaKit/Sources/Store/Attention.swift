@@ -19,7 +19,7 @@ public struct VanishedPayment: Identifiable, Sendable, Equatable {
 public struct DecisionConflict: Identifiable, Sendable, Equatable {
     public enum Choice: Sendable, Equatable {
         case category(key: String?, kind: String?)
-        case withdrawal(holdingID: String?, holdingName: String?, amountMinor: Int?)
+        case withdrawal(holdingID: String?, investmentID: String?, holdingName: String?, amountMinor: Int?)
     }
 
     public struct Option: Identifiable, Sendable, Equatable {
@@ -47,13 +47,13 @@ extension Store {
         try database.read { db in
             let ids = try VanishedRow.where { !$0.kept }.fetchAll(db).map(\.id)
             let rows = try BankTransaction.where { $0.id.in(ids) }.order { $0.occurredAt.desc() }.fetchAll(db)
-            let holdings = Dictionary(uniqueKeysWithValues: try Holding.all.fetchAll(db).map { ($0.id, $0.name) })
+            let holdings = try Self.holdingAndInvestmentNames(db)
             return try rows.map { t in
                 let category = Self.current(try CategoryDecision.where { $0.transactionID.eq(t.id) }.fetchAll(db))
                 let mark = Self.current(try WithdrawalMark.where { $0.transactionID.eq(t.id) }.fetchAll(db))
                 return VanishedPayment(
                     id: t.id, description: t.description, occurredAt: t.occurredAt, amountMinor: t.amountMinor, currency: t.currency,
-                    categoryKey: category?.categoryKey, holdingName: mark?.holdingID.flatMap { holdings[$0] })
+                    categoryKey: category?.categoryKey, holdingName: (mark?.holdingID ?? mark?.investmentID).flatMap { holdings[$0] })
             }
         }
     }
@@ -77,14 +77,14 @@ extension Store {
         let categories = try categoryConflicts()
         let marks = try withdrawalConflicts()
         return try database.read { db in
-            let holdings = Dictionary(uniqueKeysWithValues: try Holding.all.fetchAll(db).map { ($0.id, $0.name) })
+            let holdings = try Self.holdingAndInvestmentNames(db)
             let groups: [(String, [DecisionConflict.Option])] =
                 categories.map { heads in
                     (heads[0].transactionID, heads.map { .init(id: $0.id, choice: .category(key: $0.categoryKey, kind: $0.kind), decidedAt: $0.decidedAt) })
                 }
                 + marks.map { heads in
                     (heads[0].transactionID, heads.map {
-                        .init(id: $0.id, choice: .withdrawal(holdingID: $0.holdingID, holdingName: $0.holdingID.flatMap { holdings[$0] }, amountMinor: $0.amountMinor), decidedAt: $0.decidedAt)
+                        .init(id: $0.id, choice: .withdrawal(holdingID: $0.holdingID, investmentID: $0.investmentID, holdingName: ($0.holdingID ?? $0.investmentID).flatMap { holdings[$0] }, amountMinor: $0.amountMinor), decidedAt: $0.decidedAt)
                     })
                 }
             return try groups.compactMap { txn, options in
@@ -102,8 +102,18 @@ extension Store {
         switch option.choice {
         case .category(let key, let kind):
             try setCategory(key, kind: kind.flatMap(Kind.init(rawValue:)), for: conflict.transactionID, at: date)
-        case .withdrawal(let holdingID, _, let amountMinor):
-            try markWithdrawal(conflict.transactionID, into: holdingID, amountMinor: amountMinor, at: date)
+        case .withdrawal(let holdingID, let investmentID, _, let amountMinor):
+            if let investmentID {
+                try markInvestment(conflict.transactionID, into: investmentID, amountMinor: amountMinor, at: date)
+            } else {
+                try markWithdrawal(conflict.transactionID, into: holdingID, amountMinor: amountMinor, at: date)
+            }
         }
+    }
+
+    static func holdingAndInvestmentNames(_ db: Database) throws -> [String: String] {
+        Dictionary(
+            try Holding.all.fetchAll(db).map { ($0.id, $0.name) } + Investment.all.fetchAll(db).map { ($0.id, $0.name) },
+            uniquingKeysWith: { a, _ in a })
     }
 }

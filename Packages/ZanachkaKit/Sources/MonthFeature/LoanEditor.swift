@@ -24,8 +24,8 @@ struct LoanEditor: View {
     private static let currencies = ["UAH", "USD", "EUR", "PLN", "GBP"]
 
     var body: some View {
-        Form {
-            Section {
+        WalletForm {
+            WalletSection {
                 TextField(text: $name) { Text("loan.name", bundle: #bundle) }
                 AmountRow(Text("loan.amount", bundle: #bundle), text: $amount, currency: currency)
                 Picker(selection: $currency) {

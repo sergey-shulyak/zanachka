@@ -31,10 +31,6 @@ public enum FX {
         return kyiv.date(from: DateComponents(year: parts[0], month: parts[1], day: parts[2], hour: 12))
     }
 
-    public static func nbuURL(currency: String, date: String) -> URL {
-        URL(string: "https://bank.gov.ua/NBUStatService/v1/statdirectory/exchange?valcode=\(currency)&date=\(date.replacing("-", with: ""))&json")!
-    }
-
     public static func rateKey(date: String, currency: String) -> String { "\(date)|\(currency)" }
 
     /// NBU has no rate for stablecoins; USDT is valued as USD.

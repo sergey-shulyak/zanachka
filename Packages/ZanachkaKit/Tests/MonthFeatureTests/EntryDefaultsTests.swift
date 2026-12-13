@@ -16,9 +16,14 @@ import Testing
         #expect(Sheet.defaultCategory(for: .transfer, last: "groceries") == nil)
     }
 
-    @Test func updateNoteShowsNoFirstSyncNoteForOlderMonths() {
+    @Test func aStartingSyncTakesNoRoomSoTheListKeepsItsPlace() {
         let month = MonthKey(year: 2026, month: 10)
-        #expect(UpdateNote.lineCount(synced: nil, progress: SyncProgress(stage: .history(month)), restingStale: false) == 2)
-        #expect(UpdateNote.lineCount(synced: nil, progress: SyncProgress(stage: .older(month)), restingStale: false) == 1)
+        for stage in [SyncStage.starting, .recent, .older(month)] {
+            for stale in [false, true] {
+                let resting = UpdateNote.lineCount(synced: .now, progress: nil, restingStale: stale)
+                #expect(UpdateNote.lineCount(synced: .now, progress: SyncProgress(stage: stage), restingStale: stale) == resting)
+            }
+        }
+        #expect(UpdateNote.lineCount(synced: .now, progress: SyncProgress(stage: .history(month)), restingStale: false) == 1)
     }
 }

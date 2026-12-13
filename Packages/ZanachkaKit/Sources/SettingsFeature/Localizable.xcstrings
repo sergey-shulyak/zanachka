@@ -840,13 +840,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Your data is encrypted on this device and kept out of backups; iCloud sync, if you turn it on, is encrypted too."
+            "value" : "iOS protects your data on this device, and the app keeps it out of backups. iCloud sync, if you turn it on, is encrypted too."
           }
         },
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Ваші дані зашифровані на цьому пристрої й не потрапляють у резервні копії; синхронізація з iCloud, якщо її ввімкнути, теж зашифрована."
+            "value" : "iOS захищає ваші дані на цьому пристрої, а застосунок не додає їх до резервних копій. Синхронізація з iCloud, якщо її ввімкнути, теж зашифрована."
           }
         }
       }

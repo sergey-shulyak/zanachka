@@ -10,11 +10,14 @@ struct CategoriesView: View {
     let model: MonthModel
     let namespace: Namespace.ID
     @State private var editingBudget = false
+    @AppStorage(DisplayCurrency.key) private var storedCurrency = DisplayCurrency.uah.rawValue
 
     var body: some View {
+        let currency = DisplayCurrency(stored: storedCurrency)
+        let rate = model.rate(currency, for: model.month)
         WalletList {
             ForEach(model.overview?.categories ?? []) { c in
-                NavigationLink(value: CategoryRoute(key: c.key)) { CategoryTotalRow(total: c) }
+                NavigationLink(value: CategoryRoute(key: c.key)) { CategoryTotalRow(total: c, currency: currency, rate: rate) }
                     .accessibilityHint(Text("categoryPage.hint", bundle: #bundle))
                     .matchedTransitionSource(id: c.key, in: namespace)
             }
@@ -120,10 +123,12 @@ struct RuleRow: View {
 struct TopCategories: View {
     let categories: [MonthOverview.CategoryTotal]
     let namespace: Namespace.ID
+    var currency: DisplayCurrency = .uah
+    var rate: Double?
 
     var body: some View {
         ForEach(categories.prefix(3)) { c in
-            NavigationLink(value: CategoryRoute(key: c.key)) { CategoryTotalRow(total: c) }
+            NavigationLink(value: CategoryRoute(key: c.key)) { CategoryTotalRow(total: c, currency: currency, rate: rate) }
                 .accessibilityHint(Text("categoryPage.hint", bundle: #bundle))
                 .matchedTransitionSource(id: c.key, in: namespace)
         }
@@ -141,6 +146,9 @@ struct TopCategories: View {
 /// A category's spending; with a budget, its share under the amount, both amber from 80%.
 struct CategoryTotalRow: View {
     let total: MonthOverview.CategoryTotal
+    /// The amount is shown in this currency at `rate`; the budget share is computed from hryvnias.
+    var currency: DisplayCurrency = .uah
+    var rate: Double?
     @Environment(\.locale) private var locale
     @Environment(\.dynamicTypeSize) private var typeSize
 
@@ -156,7 +164,7 @@ struct CategoryTotalRow: View {
             }
             Spacer(minLength: 8)
             VStack(alignment: typeSize.isAccessibilitySize ? .leading : .trailing, spacing: 2) {
-                Text(Money.uah(total.spentMinor).formatted(locale: locale))
+                Text(currency.money(total.spentMinor, rate: rate).formatted(locale: locale))
                     .font(.amount(.body))
                     .monospacedDigit()
                     .fontDesign(.rounded)

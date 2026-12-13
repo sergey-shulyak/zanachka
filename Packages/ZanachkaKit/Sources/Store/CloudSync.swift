@@ -8,15 +8,23 @@ public protocol SyncSwitch: AnyObject, Sendable {
     func stop()
     /// Only after the user chose to replace this device's data with the new iCloud account's.
     func deleteLocalData() async throws
+    /// False when the iCloud account cannot be reached right now.
+    func isReachable() async -> Bool
 }
 
-extension SyncEngine: SyncSwitch {}
+extension SyncEngine: SyncSwitch {
+    public func isReachable() async -> Bool {
+        (try? await CKContainer(identifier: CloudSync.containerID).accountStatus()) == .available
+    }
+}
 
 /// iCloud sync, off by default. Sign-out or an account switch stops it and keeps every local row.
 @MainActor
 @Observable
 public final class CloudSync {
     public enum AccountChange: Sendable, Equatable { case signOut, switchAccounts }
+    /// `unavailable`: no engine, or iCloud cannot be reached or started.
+    public enum Failure: Error, Sendable, Equatable { case unavailable }
 
     public nonisolated static let containerID = "iCloud.dev.void-echo.zanachka"
 
@@ -27,6 +35,9 @@ public final class CloudSync {
     }
     /// Set after sign-out or a switch; the app asks the user what to do and clears it.
     public private(set) var pendingAccountChange: AccountChange?
+
+    /// The last start or resume failed; the choice stays on and the next resume retries.
+    public private(set) var startFailed = false
 
     @ObservationIgnored private let engine: (any SyncSwitch)?
     @ObservationIgnored private let defaults: UserDefaults
@@ -42,7 +53,7 @@ public final class CloudSync {
     public func resume() async {
         guard isEnabled, !running, let engine else { return }
         running = true
-        do { try await engine.start() } catch { running = false; isEnabled = false }
+        do { try await engine.start(); startFailed = false } catch { running = false; startFailed = true }
     }
 
     /// The engine is created stopped; it starts only when the user turns iCloud on.
@@ -60,13 +71,19 @@ public final class CloudSync {
     }
 
     public func setEnabled(_ enabled: Bool) async throws {
-        guard let engine else { return }
+        guard let engine else {
+            startFailed = enabled
+            if enabled { throw Failure.unavailable }
+            return
+        }
         if enabled {
+            guard await engine.isReachable() else { startFailed = true; throw Failure.unavailable }
             pendingAccountChange = nil
-            try await engine.start()
+            do { try await engine.start() } catch { startFailed = true; throw error }
         } else {
             engine.stop()
         }
+        startFailed = false
         running = enabled
         isEnabled = enabled
     }
@@ -85,10 +102,13 @@ public final class CloudSync {
 
     /// The user chose the new account's data: this device's rows go, then iCloud's arrive.
     public func replaceWithICloud() async throws {
-        guard let engine else { return }
+        guard let engine, await engine.isReachable() else { throw Failure.unavailable }
         pendingAccountChange = nil
         try await engine.deleteLocalData()
-        try await setEnabled(true)
+        // The rows are gone, so the choice stays on: if the start fails, the next resume brings iCloud's in.
+        isEnabled = true
+        await resume()
+        if startFailed { throw Failure.unavailable }
     }
 }
 

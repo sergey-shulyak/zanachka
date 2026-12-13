@@ -34,6 +34,7 @@ struct RecurringLink: View {
         Button(role: .destructive) { Task { await model.ignoreRecurring(item) } } label: {
             Label { Text("upcoming.ignore", bundle: #bundle) } icon: { Image(systemName: "xmark.circle") }
         }
+        .tint(.red)
     }
 }
 

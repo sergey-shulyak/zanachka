@@ -210,9 +210,6 @@ public struct UpcomingView: View {
                         })
                         .listRowInsets(EdgeInsets())
                 }
-                if let p = sync?.syncProgress {
-                    Section { SyncStageRow(progress: p) }
-                }
                 if fopTaxes {
                     Section { TaxesRow() }
                 }

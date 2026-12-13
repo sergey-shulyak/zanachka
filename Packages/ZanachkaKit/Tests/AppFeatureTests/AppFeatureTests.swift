@@ -8,12 +8,12 @@ import Testing
 
 @Test func everyStringIsTranslatedToUkrainian() throws {
     let root = URL(filePath: #filePath).appending(path: "../../../../..").standardized
-    let files = ["App", "Packages/ZanachkaKit/Sources"].flatMap { folder in
+    let files = ["App", "ZanachkaWidgets", "Packages/ZanachkaKit/Sources"].flatMap { folder in
         let enumerator = FileManager.default.enumerator(
             at: root.appending(path: folder), includingPropertiesForKeys: nil)
         return (enumerator?.allObjects as? [URL] ?? []).filter { $0.pathExtension == "xcstrings" }
     }
-    #expect(files.count >= 2)
+    #expect(files.contains { $0.path.contains("/ZanachkaWidgets/") })
 
     for file in files {
         let catalog = try #require(JSONSerialization.jsonObject(with: Data(contentsOf: file)) as? [String: Any])

@@ -14,6 +14,7 @@ public final class SearchModel {
     public private(set) var days: [MonthOverview.Day] = []
     private(set) var categoryKeys: [String] = []
     private(set) var merchants: [String] = []
+    private(set) var loaded = false
     /// The last five searches, newest first; kept for this launch only, so no merchant names are written to disk.
     private(set) var recent: [String] = []
     @ObservationIgnored let store: Store
@@ -47,6 +48,7 @@ public final class SearchModel {
     }
 
     func loadSuggestions() async {
+        defer { loaded = true }
         guard let found = try? await store.perform({ try $0.frequentSpending() }) else { return }
         categoryKeys = found.categoryKeys
         merchants = found.merchants
@@ -86,6 +88,7 @@ public struct SearchView: View {
 
     public var body: some View {
         WalletList {
+            if model.isEmpty { starters }
             // One section per month with the day in each row, so sparse days don't each take a card.
             ForEach(months) { group in
                 WalletSection {
@@ -99,54 +102,20 @@ public struct SearchView: View {
             .listStyle(.insetGrouped)
         #endif
         .overlay {
-            if model.isEmpty {
+            if model.isEmpty, model.loaded, model.categoryKeys.isEmpty, model.merchants.isEmpty, model.recent.isEmpty {
                 ContentUnavailableView {
                     Label { Text("search.prompt", bundle: #bundle) } icon: { Image(systemName: "magnifyingglass") }
                 } description: {
                     Text("search.hint", bundle: #bundle)
                 }
                 .foregroundStyle(Color.textSecondary)
-            } else if model.days.isEmpty {
+            } else if !model.isEmpty, model.days.isEmpty {
                 if model.query.isEmpty { ContentUnavailableView.search } else { ContentUnavailableView.search(text: model.query) }
             }
         }
         .navigationTitle(Text("search.title", bundle: #bundle))
         .searchable(text: $model.query, tokens: $model.tokens) { token in
             Label(CategoryStyle.name(token.key), systemImage: CategoryStyle.symbol(token.key))
-        }
-        .searchSuggestions {
-            if model.query.isEmpty {
-                if !model.recent.isEmpty, model.tokens.isEmpty {
-                    WalletSection {
-                        ForEach(model.recent, id: \.self) { text in
-                            Label(text, systemImage: "clock.arrow.circlepath")
-                                .searchCompletion(text)
-                        }
-                    } header: {
-                        Text("search.suggest.recent", bundle: #bundle)
-                    }
-                }
-                if !model.categoryKeys.isEmpty {
-                    WalletSection {
-                        ForEach(model.categoryKeys.filter { key in !model.tokens.contains { $0.key == key } }, id: \.self) { key in
-                            Label(CategoryStyle.name(key), systemImage: CategoryStyle.symbol(key))
-                                .searchCompletion(CategoryToken(key: key))
-                        }
-                    } header: {
-                        Text("search.suggest.categories", bundle: #bundle)
-                    }
-                }
-                if !model.merchants.isEmpty {
-                    WalletSection {
-                        ForEach(model.merchants, id: \.self) { merchant in
-                            Label(merchant, systemImage: "storefront")
-                                .searchCompletion(merchant)
-                        }
-                    } header: {
-                        Text("search.suggest.merchants", bundle: #bundle)
-                    }
-                }
-            }
         }
         .onSubmit(of: .search) { model.remember() }
         // Opening a result also counts as a search worth keeping.
@@ -159,6 +128,47 @@ public struct SearchView: View {
             try? await Task.sleep(for: .milliseconds(250))
             guard !Task.isCancelled else { return }
             await model.search()
+        }
+    }
+
+    /// Ways into a search, shown until there is one.
+    @ViewBuilder private var starters: some View {
+        if !model.recent.isEmpty {
+            WalletSection {
+                ForEach(model.recent, id: \.self) { text in
+                    starter(Text(text), symbol: "clock.arrow.circlepath") { model.query = text }
+                }
+            } header: {
+                Text("search.suggest.recent", bundle: #bundle)
+            }
+        }
+        if !model.categoryKeys.isEmpty {
+            WalletSection {
+                ForEach(model.categoryKeys, id: \.self) { key in
+                    starter(Text(CategoryStyle.name(key)), symbol: CategoryStyle.symbol(key), ink: CategoryStyle.ink(key)) {
+                        model.tokens = [CategoryToken(key: key)]
+                    }
+                }
+            } header: {
+                Text("search.suggest.categories", bundle: #bundle)
+            }
+        }
+        if !model.merchants.isEmpty {
+            WalletSection {
+                ForEach(model.merchants, id: \.self) { merchant in
+                    starter(Text(merchant), symbol: "storefront") { model.query = merchant }
+                }
+            } header: {
+                Text("search.suggest.merchants", bundle: #bundle)
+            }
+        }
+    }
+
+    private func starter(_ title: Text, symbol: String, ink: Color = .accent, pick: @escaping () -> Void) -> some View {
+        Button(action: pick) {
+            Label { title.foregroundStyle(Color.ink) } icon: { Image(systemName: symbol).foregroundStyle(ink) }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .contentShape(.rect)
         }
     }
 }

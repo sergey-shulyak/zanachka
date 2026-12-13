@@ -328,6 +328,59 @@
         }
       }
     },
+    "investment.delete.payments %lld" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld payment put into it will count as spending again."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld payments put into it will count as spending again."
+                }
+              }
+            }
+          }
+        },
+        "uk" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld платіж сюди знову рахуватиметься витратою."
+                }
+              },
+              "few" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld платежі сюди знову рахуватимуться витратами."
+                }
+              },
+              "many" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld платежів сюди знову рахуватимуться витратами."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld платежу сюди знову рахуватимуться витратами."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "investment.history" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -443,6 +496,57 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Назва, напр. Депозит у банку"
+          }
+        }
+      }
+    },
+    "investment.payments" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Payments"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Платежі"
+          }
+        }
+      }
+    },
+    "investment.payments.included" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Included in the typed value"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Враховано у введеній вартості"
+          }
+        }
+      }
+    },
+    "investment.payments.note" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A value you type replaces the payments put here before it, so they are not added again."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Введена вартість замінює платежі, додані до неї, тож вони не додаються повторно."
           }
         }
       }
@@ -936,6 +1040,40 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Суми в інших валютах показано нижче, вони ввійдуть у загальну суму, коли завантажаться курси."
+          }
+        }
+      }
+    },
+    "currency.note.rate" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Converted at the NBU rate. Balances stay in their own currency."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Перераховано за курсом НБУ. Залишки лишаються у власній валюті."
+          }
+        }
+      }
+    },
+    "currency.note.none" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No exchange rate yet, so hryvnias are shown."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Курсу ще немає, тому показано гривні."
           }
         }
       }
