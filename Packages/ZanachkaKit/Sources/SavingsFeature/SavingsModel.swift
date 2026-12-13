@@ -9,6 +9,7 @@ public final class SavingsModel {
     /// The last change the user made could not be saved.
     public private(set) var saveFailed = false
     @ObservationIgnored let store: Store
+    @ObservationIgnored private var showsInvestments = true
     /// When NBU rates were last fetched on this device; nil before the first fetch.
     public private(set) var ratesFetchedAt: Date?
     public typealias RefreshRates = @Sendable (_ onlyIfStale: Bool) async -> Date?
@@ -39,9 +40,16 @@ public final class SavingsModel {
     }
 
     public func reload() async {
-        let cards = chosenCards()
-        let result = try? await store.perform { try $0.savingsOverview(cards: cards) }
+        let (cards, investments) = (chosenCards(), showsInvestments)
+        let result = try? await store.perform { try $0.savingsOverview(cards: cards, investments: investments) }
         if let result, overview != result { overview = result }
+    }
+
+    /// Hidden investments leave the total too.
+    public func showInvestments(_ shown: Bool) async {
+        guard showsInvestments != shown else { return }
+        showsInvestments = shown
+        await reload()
     }
 
     @discardableResult
@@ -110,7 +118,7 @@ public final class SavingsModel {
     }
 }
 
-/// Currencies and coins offered for a holding.
+/// Currencies and coins offered for a card.
 let holdingCurrencies = Money.holdingCurrencies
-/// Coins live in Cash & Crypto, so investments are in money only.
+/// Coins live in Crypto, so investments are in money only.
 let investmentCurrencies = ["UAH", "USD", "EUR"]

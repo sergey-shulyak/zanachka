@@ -6,10 +6,12 @@ import SwiftUI
 public struct SavingsView: View {
     let model: SavingsModel
     @State private var adding = false
+    @State private var addingCoin = false
     @State private var addingCard = false
     @State private var addingInvestment = false
     @AppStorage(DisplayCurrency.key) private var storedCurrency = DisplayCurrency.uah.rawValue
     @Environment(\.locale) private var locale
+    @Environment(\.features) private var features
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     public init(model: SavingsModel) { self.model = model }
@@ -88,8 +90,8 @@ public struct SavingsView: View {
                     Text("savings.cards", bundle: #bundle)
                 }
                 WalletSection {
-                    ForEach(o.holdings) { item in
-                        NavigationLink(value: item.id) { ItemRow(item: item, symbol: "banknote", coin: .coin(item.currency)) }
+                    ForEach(o.holdings.filter { !Money.coins.contains($0.currency) }) { item in
+                        NavigationLink(value: item.id) { ItemRow(item: item, symbol: "banknote") }
                     }
                     Button { adding = true } label: {
                         Label { Text("savings.holding.add", bundle: #bundle) } icon: { Image(systemName: "plus") }
@@ -100,18 +102,32 @@ public struct SavingsView: View {
                     Text("savings.holdings.note", bundle: #bundle)
                 }
                 WalletSection {
-                    ForEach(o.investments) { item in
-                        NavigationLink(value: InvestmentLink(id: item.id)) {
-                            ItemRow(item: item, symbol: (item.investmentKind ?? .other).symbol)
-                        }
+                    ForEach(o.holdings.filter { Money.coins.contains($0.currency) }) { item in
+                        NavigationLink(value: item.id) { ItemRow(item: item, symbol: "banknote", coin: .coin(item.currency)) }
                     }
-                    Button { addingInvestment = true } label: {
-                        Label { Text("savings.investment.add", bundle: #bundle) } icon: { Image(systemName: "plus") }
+                    Button { addingCoin = true } label: {
+                        Label { Text("savings.crypto.add", bundle: #bundle) } icon: { Image(systemName: "plus") }
                     }
                 } header: {
-                    Text("savings.investments", bundle: #bundle)
+                    Text("savings.crypto", bundle: #bundle)
                 } footer: {
-                    Text("savings.investments.note", bundle: #bundle)
+                    Text("savings.crypto.note", bundle: #bundle)
+                }
+                if features.contains(.investments) {
+                    WalletSection {
+                        ForEach(o.investments) { item in
+                            NavigationLink(value: InvestmentLink(id: item.id)) {
+                                ItemRow(item: item, symbol: (item.investmentKind ?? .other).symbol)
+                            }
+                        }
+                        Button { addingInvestment = true } label: {
+                            Label { Text("savings.investment.add", bundle: #bundle) } icon: { Image(systemName: "plus") }
+                        }
+                    } header: {
+                        Text("savings.investments", bundle: #bundle)
+                    } footer: {
+                        Text("savings.investments.note", bundle: #bundle)
+                    }
                 }
                 if !o.rates.isEmpty || !o.prices.isEmpty {
                     RatesUsedSection(rates: o.rates, prices: o.prices, ratesFetchedAt: model.ratesFetchedAt)
@@ -131,6 +147,7 @@ public struct SavingsView: View {
         .task { await model.refresh(onlyIfStale: true) }
         .task { await model.followChanges() }
         .sheet(isPresented: $adding) { AddHoldingSheet(model: model) }
+        .sheet(isPresented: $addingCoin) { AddHoldingSheet(model: model, coin: true) }
         .sheet(isPresented: $addingCard) { AddHoldingSheet(model: model, kind: "card") }
         .sheet(isPresented: $addingInvestment) { AddInvestmentSheet(model: model) }
     }

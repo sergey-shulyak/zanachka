@@ -90,17 +90,23 @@ public struct CalendarStrip: View {
             }
         }
         .scrollIndicators(.hidden)
-        .defaultScrollAnchor(today.map { _ in .center } ?? .leading)
+        // Today's share of the month, so its whole cell is in view on the first and the last day too.
+        .defaultScrollAnchor(today.map { UnitPoint(x: Double($0 - 1) / Double(max(days - 1, 1)), y: 0.5) } ?? .leading)
         .background(Color.paper, in: .rect(cornerRadius: 8))
     }
 
     private func cell(_ day: Int, _ marks: [DayMark]) -> some View {
-        VStack(spacing: 4) {
+        VStack(spacing: 6) {
             Text(day, format: .number)
                 .font(.footnote.monospacedDigit())
                 .fontWeight(day == today ? .bold : .regular)
-                .foregroundStyle(day == today ? Color.accent : Color.ink)
+                .foregroundStyle(day == today ? Color.onAccent : Color.ink)
                 .fixedSize()
+                .background {
+                    if day == today {
+                        Capsule().fill(Color.accent).padding(.horizontal, -8).padding(.vertical, -3)
+                    }
+                }
             HStack(spacing: 2) {
                 ForEach(marks.indices, id: \.self) { i in
                     let mark = marks[i]

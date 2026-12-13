@@ -45,6 +45,7 @@ public struct RootView: View {
     @AppStorage(Appearance.darkKey, store: Appearance.defaults) private var darkPalette = Palette.leather
     @AppStorage(AppleIntelligence.settingKey) private var usesAppleIntelligence = false
     @AppStorage(WidgetSnapshot.amountsSettingKey) private var widgetAmounts = false
+    private var features = FeatureSettings()
     @State private var tab = AppTab.overview
     /// Each tab's pushed pages, so a link from a widget or notification can return to the tab's first page.
     @State private var paths: [AppTab: NavigationPath] = [:]
@@ -145,6 +146,15 @@ public struct RootView: View {
             open(link)
         }
         .onChange(of: widgetAmounts) { _, _ in Task { await Self.writeWidgetSnapshot() } }
+        .onChange(of: features.shown, initial: true) { old, shown in
+            if tab == .upcoming && !shown.contains(.upcoming) || tab == .savings && !shown.contains(.savings) { tab = .overview }
+            Task {
+                await upcoming.showDebts(shown.contains(.debts))
+                await savings.showInvestments(shown.contains(.investments))
+                if old.contains(.upcoming) != shown.contains(.upcoming) { await Self.writeWidgetSnapshot() }
+            }
+        }
+        .environment(\.features, features.shown)
         .onOpenURL(perform: open)
         .onChange(of: usesAppleIntelligence, initial: true) { _, on in month.useIntelligence(on ? .onDevice() : nil) }
         .alert(accountChangeTitle, isPresented: accountChangePresented) {
@@ -233,7 +243,7 @@ public struct RootView: View {
         let target: AppTab
         switch url {
         case AppLink.month: target = .overview
-        case AppLink.upcoming: target = .upcoming
+        case AppLink.upcoming: target = features.shown.contains(.upcoming) ? .upcoming : .overview
         default: return
         }
         showsSettings = false
@@ -300,11 +310,15 @@ public struct RootView: View {
             Tab(value: AppTab.overview) { stack(.overview) { MonthView(model: month) } } label: {
                 Label { Text("tab.overview", bundle: #bundle) } icon: { Image(systemName: "chart.pie") }
             }
-            Tab(value: AppTab.upcoming) { stack(.upcoming) { UpcomingView(model: upcoming, sync: month) } } label: {
-                Label { Text("tab.upcoming", bundle: #bundle) } icon: { Image(systemName: "calendar.badge.clock") }
+            if features.shown.contains(.upcoming) {
+                Tab(value: AppTab.upcoming) { stack(.upcoming) { UpcomingView(model: upcoming, sync: month) } } label: {
+                    Label { Text("tab.upcoming", bundle: #bundle) } icon: { Image(systemName: "calendar.badge.clock") }
+                }
             }
-            Tab(value: AppTab.savings) { stack(.savings) { SavingsView(model: savings) } } label: {
-                Label { Text("tab.savings", bundle: #bundle) } icon: { Image.piggyBank }
+            if features.shown.contains(.savings) {
+                Tab(value: AppTab.savings) { stack(.savings) { SavingsView(model: savings) } } label: {
+                    Label { Text("tab.savings", bundle: #bundle) } icon: { Image.piggyBank }
+                }
             }
             Tab(value: AppTab.search, role: .search) { stack(.search) { SearchView(model: search, month: month) } }
         }
@@ -432,7 +446,8 @@ public struct RootView: View {
     /// Fixtures never write, so a demo run leaves the real widgets alone.
     static func writeWidgetSnapshot() async {
         guard !usesFixtures, opened != nil else { return }
-        await WidgetSnapshotWriter.write(store: store, showsAmounts: UserDefaults.standard.bool(forKey: WidgetSnapshot.amountsSettingKey))
+        await WidgetSnapshotWriter.write(store: store, showsAmounts: UserDefaults.standard.bool(forKey: WidgetSnapshot.amountsSettingKey),
+            showsUpcoming: Feature.shown(in: .standard).contains(.upcoming))
     }
 
     /// Bank steps as the progress the status row, task and Live Activity show.

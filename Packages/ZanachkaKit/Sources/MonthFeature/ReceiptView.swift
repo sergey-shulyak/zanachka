@@ -40,6 +40,7 @@ struct RowActions: View {
     var part = Part.all
     let act: (RowAction) -> Void
     @Environment(\.undoManager) private var undoManager
+    @Environment(\.features) private var features
 
     enum Part { case all, category, money }
 
@@ -85,13 +86,13 @@ struct RowActions: View {
                 }
                 .tint(swipe ? Color.actionFill : Color.accent)
             }
-            if part != .category, row.kind == .expense && row.amountMinor < 0 {
+            if part != .category, features.contains(.investments), row.kind == .expense && row.amountMinor < 0 {
                 Button { act(.invest(row)) } label: {
                     Label { Text("month.investment", bundle: #bundle) } icon: { Image(systemName: "chart.line.uptrend.xyaxis") }
                 }
                 .tint(swipe ? Color.actionFill : Color.accent)
             }
-            if part != .category, row.kind == .expense || row.kind == .income {
+            if part != .category, features.contains(.debts), row.kind == .expense || row.kind == .income {
                 // Swipe holds three buttons at most: an expense swipes category, cash and investment; the rest live in the menu, the receipt and VoiceOver.
                 if !swipe || row.amountMinor >= 0 {
                     Button { act(.repay(row)) } label: {

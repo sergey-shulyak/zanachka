@@ -24,6 +24,7 @@ public struct MonthView: View {
     /// False on another tab or under a pushed page, so the rosette's sync loop stops there.
     @State private var onScreen = false
     /// How far the list is pulled past its top.
+    @Environment(\.features) private var features
     @State private var pull: CGFloat = 0
     /// Released past the trigger: the wind-up holds and the growth follows the bounce until the spin takes over.
     @State private var launched = false
@@ -99,10 +100,11 @@ public struct MonthView: View {
                         Text("conflict.title", bundle: #bundle)
                     }
                 }
-                if !o.recap.isEmpty {
+                let recap = features.contains(.upcoming) ? o.recap : o.recap.filter { $0.id != "due" }
+                if !recap.isEmpty {
                     Section {
                         RecapView(
-                            items: o.recap, notes: model.recapNotes, canAsk: model.hasIntelligence, asking: model.summarizing,
+                            items: recap, notes: model.recapNotes, canAsk: model.hasIntelligence, asking: model.summarizing,
                             ask: model.summarize)
                             .listRowBackground(Color.clear)
                             .listRowInsets(EdgeInsets())

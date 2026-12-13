@@ -75,7 +75,8 @@ public struct InvestmentDetail: Sendable, Equatable {
 
 extension Store {
     /// `cards` limits monobank cards to the stable ids of those the user chose; nil means all. Jars always count.
-    public func savingsOverview(at date: Date = Date(), cards chosen: Set<String>? = nil) throws -> SavingsOverview {
+    /// Without `investments` they are neither listed nor counted.
+    public func savingsOverview(at date: Date = Date(), cards chosen: Set<String>? = nil, investments includesInvestments: Bool = true) throws -> SavingsOverview {
         let accounts = try accounts()
         // One read for every holding, so the pool is waited on once.
         let allHeld = try database.read { db in
@@ -88,7 +89,7 @@ extension Store {
             }
         }
         let held = allHeld.filter { !$0.isManualCard }
-        let invested = try database.read { db in
+        let invested = !includesInvestments ? [] : try database.read { db in
             try Investment.order(by: \.createdAt).fetchAll(db).map {
                 SavingsOverview.Item(
                     id: $0.id, name: $0.name, minor: try Self.value(of: $0.id, at: date, in: db), currency: $0.currency, cardType: nil,

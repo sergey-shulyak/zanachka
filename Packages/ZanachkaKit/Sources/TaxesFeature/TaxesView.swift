@@ -5,10 +5,8 @@ import Rates
 import Store
 import SwiftUI
 
-/// The opt-in ФОП module; off until the user turns it on in Settings.
+/// The opt-in ФОП module; off until the user turns it on in Settings or onboarding.
 public enum FOPTaxes {
-    public static let settingKey = "zanachka.fopTaxes"
-
     /// The nearest deadline from today on, Kyiv time.
     public static func nextDeadline(after now: Date = Date()) -> (kind: DeadlineKind, date: Date)? {
         let today = FX.nbuDate(now)

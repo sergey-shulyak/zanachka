@@ -20,6 +20,8 @@ public final class UpcomingModel {
     @ObservationIgnored let store: Store
     @ObservationIgnored let calendar: Calendar
     @ObservationIgnored let remindsOfDebts: Bool
+    /// Hidden debts send no reminders.
+    @ObservationIgnored private var showsDebts = true
     /// Kept so the taxes page keeps its year and data while Upcoming redraws.
     @ObservationIgnored private(set) lazy var taxes = TaxesModel(store: store)
 
@@ -28,6 +30,13 @@ public final class UpcomingModel {
         self.store = store
         self.calendar = calendar
         self.remindsOfDebts = remindsOfDebts
+    }
+
+    /// Drops or restores the reminders, also while the tab itself is hidden.
+    public func showDebts(_ shown: Bool) async {
+        guard showsDebts != shown else { return }
+        showsDebts = shown
+        await reload()
     }
 
     /// Reloads when the database changes, including rows iCloud brings in; ends with the view.
@@ -62,7 +71,7 @@ public final class UpcomingModel {
             if next != ahead { next = ahead }
         }
         // Debts may arrive from iCloud, so the reminders follow every reload.
-        if remindsOfDebts, let debts { await DebtReminders.reschedule(debts.open, today: Date(), calendar: calendar) }
+        if remindsOfDebts, let debts { await DebtReminders.reschedule(showsDebts ? debts.open : [], today: Date(), calendar: calendar) }
     }
 
     /// Saves, then reloads; false when the database refused the change.
@@ -151,7 +160,7 @@ enum UpcomingRoute: Hashable {
 public struct UpcomingView: View {
     let model: UpcomingModel
     let sync: (any SyncSource)?
-    @AppStorage(FOPTaxes.settingKey) private var fopTaxes = false
+    @Environment(\.features) private var features
     @Environment(\.locale) private var locale
     @Environment(\.calendar) private var calendar
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -210,17 +219,17 @@ public struct UpcomingView: View {
                         })
                         .listRowInsets(EdgeInsets())
                 }
-                if fopTaxes {
+                if features.contains(.taxes) {
                     Section { TaxesRow() }
                 }
-                DebtsSections(model: model)
+                if features.contains(.debts) { DebtsSections(model: model) }
                 if model.timeline.isEmpty {
                     Section {
                         ContentUnavailableView {
                             // Without a bank nothing recurs; only dated debts fill the timeline.
                             Text(sync?.hasBank == false ? "upcoming.empty.manual" : "upcoming.empty", bundle: #bundle)
                         } description: {
-                            Text(sync?.hasBank == false ? "upcoming.empty.manual.note" : "upcoming.empty.note", bundle: #bundle)
+                            Text(sync?.hasBank != false ? "upcoming.empty.note" : features.contains(.debts) ? "upcoming.empty.manual.note" : "upcoming.empty.manual.noDebts", bundle: #bundle)
                         }
                         addButton
                     }

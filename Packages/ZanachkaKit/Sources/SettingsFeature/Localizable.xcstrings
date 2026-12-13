@@ -1,6 +1,23 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "settings.features.footer" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Turning one off only hides it, nothing is deleted. Hidden investments leave the Savings total, and hidden debts send no reminders."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Вимкнене лише приховується, нічого не видаляється. Приховані інвестиції не входять у суму заощаджень, а приховані борги не надсилають нагадувань."
+          }
+        }
+      }
+    },
     "settings.about.advice" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -643,40 +660,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Просить Face ID, якщо вас не було 15 хвилин."
-          }
-        }
-      }
-    },
-    "settings.fopTaxes" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "FOP taxes"
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Податки ФОП"
-          }
-        }
-      }
-    },
-    "settings.fopTaxes.footer" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Group 3 single tax, military levy and ЄСВ from the income you add, with payment details and deadlines. Shows in Upcoming."
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Єдиний податок 3 групи, військовий збір і ЄСВ з доходу, який ви додаєте, з реквізитами і строками сплати. З'являється на вкладці «Попереду»."
           }
         }
       }

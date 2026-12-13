@@ -32,6 +32,7 @@ struct ReviewCardStack: View {
     /// Chosen in the picker; its own sheet opens once the picker is gone.
     @State private var withdrawing: MonthOverview.Row?
     @State private var investing: MonthOverview.Row?
+    @Environment(\.features) private var features
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.locale) private var locale
     @Environment(\.dynamicTypeSize) private var typeSize
@@ -83,7 +84,7 @@ struct ReviewCardStack: View {
         }) { item in
             CategoryPicker(
                 selected: nil, withdraw: { withdrawing = item.row },
-                invest: item.row.kind == .expense && item.row.amountMinor < 0 ? { investing = item.row } : nil, create: create
+                invest: features.contains(.investments) && item.row.kind == .expense && item.row.amountMinor < 0 ? { investing = item.row } : nil, create: create
             ) { key in
                 picks += 1
                 commit(item, .sort(key))

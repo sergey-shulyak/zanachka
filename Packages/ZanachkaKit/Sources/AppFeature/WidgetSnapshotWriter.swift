@@ -9,13 +9,13 @@ import Store
 
 enum WidgetSnapshotWriter {
     /// Built from the store, off the main actor, then handed to the widgets.
-    static func write(store: Store, showsAmounts: Bool, now: Date = Date(), calendar: Calendar = .current) async {
+    static func write(store: Store, showsAmounts: Bool, showsUpcoming: Bool = true, now: Date = Date(), calendar: Calendar = .current) async {
         let snapshot = try? await store.perform { store in
             let month = MonthKey(now, calendar: calendar)
             return make(
                 overview: try store.monthOverview(month, calendar: calendar),
                 upcoming: try store.upcoming(month, today: now, calendar: calendar),
-                syncedAt: try store.lastSynced(), showsAmounts: showsAmounts, today: now, calendar: calendar,
+                syncedAt: try store.lastSynced(), showsAmounts: showsAmounts, showsUpcoming: showsUpcoming, today: now, calendar: calendar,
                 customFamilies: Dictionary(try store.customCategories().map { ($0.key, $0.family) }, uniquingKeysWith: { a, _ in a }))
         }
         guard let snapshot, (try? snapshot.save()) != nil else { return }
@@ -25,11 +25,11 @@ enum WidgetSnapshotWriter {
     }
 
     static func make(
-        overview: MonthOverview, upcoming: UpcomingOverview, syncedAt: Date?, showsAmounts: Bool, today: Date,
+        overview: MonthOverview, upcoming: UpcomingOverview, syncedAt: Date?, showsAmounts: Bool, showsUpcoming: Bool = true, today: Date,
         calendar: Calendar, customFamilies: [String: String] = [:]
     ) -> WidgetSnapshot {
         let day = calendar.component(.day, from: today)
-        let next = upcoming.items
+        let next = (showsUpcoming ? upcoming.items : [])
             .filter { $0.status != .paid && $0.day >= day }
             .min { $0.day < $1.day }
         var byKey: [String: Int] = [:]

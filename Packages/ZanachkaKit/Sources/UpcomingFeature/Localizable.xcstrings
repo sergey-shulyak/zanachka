@@ -1,6 +1,23 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "upcoming.empty.manual.noDebts" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Add a regular payment and it shows up here."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Додайте регулярний платіж, і він зʼявиться тут."
+          }
+        }
+      }
+    },
     "debt.notification" : {
       "extractionState" : "manual",
       "localizations" : {

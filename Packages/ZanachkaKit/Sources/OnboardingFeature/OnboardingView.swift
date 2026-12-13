@@ -31,7 +31,7 @@ public struct OnboardingView: View {
     @State private var flow = OnboardingFlow()
     @State private var sample = MonthModel(store: try! .sample())
 
-    enum Step: Hashable { case sample, connect, accounts, ready, icloud, intelligence }
+    enum Step: Hashable { case sample, connect, accounts, ready, features, icloud, intelligence }
 
     public init(
         enableICloud: (() async throws -> Void)? = nil, firstSync: MonthModel? = nil, store: Store? = nil,
@@ -60,8 +60,9 @@ public struct OnboardingView: View {
                         ChooseAccountsView(flow: flow) { path.append(Step.ready) }
                             .stepCaption(caption(.accounts))
                     case .ready:
-                        ReadyStep(sync: firstSync, store: store) { path.append(Step.icloud) }
+                        ReadyStep(sync: firstSync, store: store) { path.append(Step.features) }
                             .stepCaption(caption(.ready))
+                    case .features: FeaturesStep(step: caption(.features)) { path.append(Step.icloud) }
                     case .icloud:
                         ICloudStep(enable: enableICloud, step: caption(.icloud)) {
                             if AppleIntelligence.support == .notEligible { onFinish() } else { path.append(Step.intelligence) }
@@ -83,7 +84,7 @@ public struct OnboardingView: View {
     /// "Step 2 of 4" on the steps after the welcome; the bank steps count only when the user chose to connect.
     private func caption(_ step: Step) -> Text? {
         let bank: [Step] = connectDepth != nil ? [.connect, .accounts, .ready] : []
-        let steps = bank + [.icloud] + (AppleIntelligence.support == .notEligible ? [] : [.intelligence])
+        let steps = bank + [.features, .icloud] + (AppleIntelligence.support == .notEligible ? [] : [.intelligence])
         guard steps.count > 1, let index = steps.firstIndex(of: step) else { return nil }
         return Text("onboarding.step \(index + 1) \(steps.count)", bundle: #bundle)
     }
@@ -124,7 +125,7 @@ public struct OnboardingView: View {
                     Text("onboarding.sample", bundle: #bundle).frame(maxWidth: .infinity)
                 }
                 .buttonStyle(.glass)
-                Button { path.append(Step.icloud) } label: {
+                Button { path.append(Step.features) } label: {
                     Text("onboarding.skip", bundle: #bundle).frame(maxWidth: .infinity)
                 }
                 .buttonStyle(.glass)
@@ -151,7 +152,7 @@ public struct OnboardingView: View {
                     .buttonStyle(.glassProminent)
                     .foregroundStyle(Color.onAccent)
                     .tint(Color.accent)
-                    Button { path.append(Step.icloud) } label: {
+                    Button { path.append(Step.features) } label: {
                         Text("onboarding.trackByHand", bundle: #bundle).frame(maxWidth: .infinity)
                     }
                     .buttonStyle(.glass)
@@ -261,6 +262,61 @@ struct MonthArrival: View {
             }
         }
         .accessibilityElement(children: .combine)
+    }
+}
+
+/// Which parts of the app to show, starting from the recommended ones; saved when the user continues.
+struct FeaturesStep: View {
+    var step: Text?
+    let onFinish: () -> Void
+    @State private var chosen = Set(Feature.allCases.filter(\.isRecommended))
+
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 16) {
+                StepTitle(step: step) { Text("onboarding.features.title", bundle: #bundle) }
+                Text("onboarding.features.body", bundle: #bundle)
+                ForEach(Feature.tabs, id: \.self) { tab in
+                    VStack(spacing: 16) {
+                        FeatureToggles(tab) { feature in
+                            Binding {
+                                chosen.contains(feature)
+                            } set: { on in
+                                if on { chosen.insert(feature) } else { chosen.remove(feature) }
+                            }
+                        }
+                    }
+                    .padding(16)
+                    .background(Color.paper, in: .rect(cornerRadius: 20))
+                }
+                if typeSize.isAccessibilitySize { button }
+            }
+            .frame(maxWidth: 560, alignment: .leading)
+            .padding()
+            .frame(maxWidth: .infinity)
+        }
+        .background(.leather)
+        .safeAreaInset(edge: .bottom) {
+            if !typeSize.isAccessibilitySize { button }
+        }
+    }
+
+    /// At accessibility sizes the button scrolls with the content, as on the other steps.
+    private var button: some View {
+        Button {
+            for feature in Feature.allCases { UserDefaults.standard.set(chosen.contains(feature), forKey: feature.key) }
+            onFinish()
+        } label: {
+            Text("onboarding.continue", bundle: #bundle).frame(maxWidth: .infinity)
+        }
+        .buttonStyle(.glassProminent)
+        .foregroundStyle(Color.onAccent)
+        .tint(Color.accent)
+        .controlSize(.large)
+        .frame(maxWidth: 560)
+        .padding()
     }
 }
 

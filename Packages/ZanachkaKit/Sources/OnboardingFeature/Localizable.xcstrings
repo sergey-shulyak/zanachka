@@ -1,6 +1,40 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "onboarding.features.body" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Overview and Search are always there. Pick the rest; you can change it any time in Settings."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "«Огляд» і «Пошук» є завжди. Решту оберіть самі; змінити це можна будь-коли в налаштуваннях."
+          }
+        }
+      }
+    },
+    "onboarding.features.title" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "What do you want to track?"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Що ви хочете відстежувати?"
+          }
+        }
+      }
+    },
     "accounts.footer" : {
       "extractionState" : "manual",
       "localizations" : {

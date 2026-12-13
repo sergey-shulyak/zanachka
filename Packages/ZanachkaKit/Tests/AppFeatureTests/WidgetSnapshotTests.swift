@@ -98,3 +98,17 @@ private func snapshot(showsAmounts: Bool) throws -> (WidgetSnapshot, UpcomingOve
     let json = String(decoding: try JSONEncoder().encode(made), as: UTF8.self)
     #expect(!json.contains("Secret") && !json.contains("custom."))
 }
+
+@Test func hiddenUpcomingPutsNoPaymentOnTheWidgets() throws {
+    // Early in the month, so a payment is still ahead.
+    let month = MonthKey(now, calendar: .current)
+    let now = month.interval(in: .current).start.addingTimeInterval(36 * 3600)
+    let store = try Store.sample(now: now)
+    let upcoming = try store.upcoming(month, today: now)
+    for shown in [true, false] {
+        let made = WidgetSnapshotWriter.make(
+            overview: try store.monthOverview(month), upcoming: upcoming, syncedAt: now, showsAmounts: true, showsUpcoming: shown,
+            today: now, calendar: .current)
+        #expect((made.nextPayment != nil) == shown)
+    }
+}

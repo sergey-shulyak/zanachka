@@ -8,6 +8,20 @@ import Testing
 private let t0 = Date(timeIntervalSince1970: 1_790_000_000)
 
 @Suite struct InvestmentTests {
+    @Test func hiddenInvestmentsLeaveTheListAndTheTotal() throws {
+        let store = try Store.inMemory()
+        _ = try store.addHolding(name: "Cash", currency: "UAH", amountMinor: 10_000, at: t0)
+        try store.addInvestment(name: "Deposit", kind: .deposit, currency: "UAH", amountMinor: 50_000, at: t0)
+        // No rate is stored for it, so it alone makes the total incomplete.
+        try store.addInvestment(name: "Fund", kind: .other, currency: "USD", amountMinor: 700, at: t0)
+        let all = try store.savingsOverview(at: t0)
+        #expect(all.totalMinor == 60_000 && all.hasUncounted)
+        let hidden = try store.savingsOverview(at: t0, investments: false)
+        #expect(hidden.totalMinor == 10_000 && !hidden.hasUncounted)
+        #expect(hidden.investments.isEmpty && hidden.investmentsMinor == 0)
+        #expect(try store.investments().count == 2)
+    }
+
     @Test func migrationKeepsExistingRowsAndAddsInvestments() throws {
         let queue = try DatabaseQueue()
         try migrate(queue, upTo: "v11")

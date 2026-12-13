@@ -304,9 +304,11 @@ struct AmountSheet: View {
 
 struct AddHoldingSheet: View {
     let model: SavingsModel
-    var kind = "cash"
+    let kind: String
+    let coin: Bool
+    private let currencies: [String]
     @State private var name = ""
-    @State private var currency = "UAH"
+    @State private var currency: String
     @State private var amount = ""
     @State private var limit = ""
     @State private var failed = false
@@ -314,14 +316,22 @@ struct AddHoldingSheet: View {
     @Environment(\.locale) private var locale
     @Environment(\.dynamicTypeSize) private var typeSize
 
+    init(model: SavingsModel, kind: String = "cash", coin: Bool = false) {
+        self.model = model
+        self.kind = kind
+        self.coin = coin
+        currencies = kind == "card" ? holdingCurrencies : holdingCurrencies.filter { Money.coins.contains($0) == coin }
+        _currency = State(initialValue: currencies[0])
+    }
+
     var body: some View {
         NavigationStack {
             WalletForm {
-                TextField(text: $name) { Text("holding.name", bundle: #bundle) }
+                TextField(text: $name) { Text(coin ? "holding.coin.name" : "holding.name", bundle: #bundle) }
                 Picker(selection: $currency) {
-                    ForEach(holdingCurrencies, id: \.self) { Text(verbatim: Money.pickerName($0, locale: locale)) }
+                    ForEach(currencies, id: \.self) { Text(verbatim: Money.pickerName($0, locale: locale)) }
                 } label: {
-                    Text("holding.currency", bundle: #bundle)
+                    Text(coin ? "holding.coin" : kind == "card" ? "holding.currency" : "holding.money", bundle: #bundle)
                 }
                 .pickerStyle(navigationLinkAt: typeSize)
                 AmountRow(Text("holding.amount", bundle: #bundle), text: $amount, currency: currency)
@@ -330,7 +340,7 @@ struct AddHoldingSheet: View {
                 }
                 if failed { Text("save.failed", bundle: #bundle).foregroundStyle(Color.amber) }
             }
-            .navigationTitle(Text(kind == "card" ? "savings.card.add" : "savings.holding.add", bundle: #bundle))
+            .navigationTitle(Text(kind == "card" ? "savings.card.add" : coin ? "savings.crypto.add" : "savings.holding.add", bundle: #bundle))
             .inlineTitleAtAccessibilitySizes()
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
@@ -352,5 +362,5 @@ struct AddHoldingSheet: View {
         .interactiveDismissDisabled(isDirty)
     }
 
-    var isDirty: Bool { !name.isEmpty || !amount.isEmpty || !limit.isEmpty || currency != "UAH" }
+    var isDirty: Bool { !name.isEmpty || !amount.isEmpty || !limit.isEmpty || currency != currencies[0] }
 }

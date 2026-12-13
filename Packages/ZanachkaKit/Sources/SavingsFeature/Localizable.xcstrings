@@ -1,6 +1,108 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "holding.coin.name" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Name, e.g. Wallet"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Назва, напр. Гаманець"
+          }
+        }
+      }
+    },
+    "holding.money" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Currency"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Валюта"
+          }
+        }
+      }
+    },
+    "holding.coin" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Coin"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Монета"
+          }
+        }
+      }
+    },
+    "savings.crypto.note" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Valued at market prices and the NBU rate. Type a new amount when it changes."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Оцінюється за ринковими цінами й курсом НБУ. Коли кількість зміниться, введіть нову."
+          }
+        }
+      }
+    },
+    "savings.crypto.add" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Add crypto"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Додати криптовалюту"
+          }
+        }
+      }
+    },
+    "savings.crypto" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Crypto"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Криптовалюта"
+          }
+        }
+      }
+    },
     "holding.owes %@" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -744,13 +846,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Add savings"
+            "value" : "Add cash"
           }
         },
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Додати заощадження"
+            "value" : "Додати готівку"
           }
         }
       }
@@ -761,13 +863,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Cash & Crypto"
+            "value" : "Cash"
           }
         },
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Готівка та крипта"
+            "value" : "Готівка"
           }
         }
       }

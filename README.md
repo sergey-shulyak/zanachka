@@ -38,6 +38,7 @@ Zanachka (Ukrainian for a stash put aside) shows where your money went this mont
 - **Investments**: mark a payment as money put into one, and see every payment behind it
 - **Totals in ₴, $ or €**, switched from any tab; each payment keeps its own currency
 - **Budgets** per category and for the month, and your own categories with 116 icons
+- **Only what you need**: switch Upcoming, debts, ФОП taxes, Savings and investments on or off; hiding one deletes nothing
 - **Light and dark palettes**, each picked separately
 - **ФОП taxes** (sole proprietor), optional
 - **Widgets**, a Control Center button and a Live Activity while syncing

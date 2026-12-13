@@ -51,7 +51,7 @@ let package = Package(
         .target(name: "HomeWidgets", dependencies: ["DesignSystem", "Domain"]),
         .target(name: "SearchFeature", dependencies: ["DesignSystem", "Domain", "MonthFeature", "Store"]),
         .target(name: "OnboardingFeature", dependencies: ["DesignSystem", "Domain", "Intelligence", "MonoAPI", "MonthFeature", "Store"]),
-        .target(name: "SettingsFeature", dependencies: ["DesignSystem", "HomeWidgets", "Intelligence", "MonoAPI", "OnboardingFeature", "Store", "TaxesFeature"]),
+        .target(name: "SettingsFeature", dependencies: ["DesignSystem", "HomeWidgets", "Intelligence", "MonoAPI", "OnboardingFeature", "Store"]),
         .target(name: "ImportFeature", dependencies: ["DesignSystem", "Store", .product(name: "SQLiteData", package: "sqlite-data")]),
         .testTarget(name: "ImportFeatureTests", dependencies: ["ImportFeature", "Store"]),
         .testTarget(name: "RatesTests", dependencies: ["Rates"]),

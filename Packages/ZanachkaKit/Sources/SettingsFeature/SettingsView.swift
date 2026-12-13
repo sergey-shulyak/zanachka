@@ -5,7 +5,6 @@ import MonoAPI
 import OnboardingFeature
 import Store
 import SwiftUI
-import TaxesFeature
 
 /// The Settings sheet, grouped by intent: bank, privacy and security, features, data, language.
 public struct SettingsView: View {
@@ -20,7 +19,7 @@ public struct SettingsView: View {
     @State private var confirmingDisconnect = false
     @AppStorage(AppleIntelligence.settingKey) private var usesAppleIntelligence = false
     @AppStorage(WidgetSnapshot.amountsSettingKey) private var widgetAmounts = false
-    @AppStorage(FOPTaxes.settingKey) private var fopTaxes = false
+    private var featureSettings = FeatureSettings()
     @AppStorage(Appearance.lightKey, store: Appearance.defaults) private var light = Palette.paper
     @AppStorage(Appearance.darkKey, store: Appearance.defaults) private var dark = Palette.leather
     @Environment(\.dismiss) private var dismiss
@@ -176,6 +175,16 @@ extension SettingsView {
     }
 
     @ViewBuilder private var features: some View {
+        WalletSection {
+            FeatureToggles(.upcoming) { featureSettings[$0] }
+        } header: {
+            Text("settings.group.features", bundle: #bundle)
+        }
+        WalletSection {
+            FeatureToggles(.savings) { featureSettings[$0] }
+        } footer: {
+            Text("settings.features.footer", bundle: #bundle)
+        }
         let support = AppleIntelligence.support
         if support != .notEligible {
             WalletSection {
@@ -183,8 +192,6 @@ extension SettingsView {
                     Label { Text("settings.ai", bundle: #bundle) } icon: { Image(systemName: "apple.intelligence") }
                 }
                 .tint(Color.accent)
-            } header: {
-                Text("settings.group.features", bundle: #bundle)
             } footer: {
                 switch support {
                 case .turnedOff: Text("settings.ai.turnedOff", bundle: #bundle).foregroundStyle(Color.amber)
@@ -192,16 +199,6 @@ extension SettingsView {
                 case .available, .notEligible: Text("settings.ai.footer", bundle: #bundle)
                 }
             }
-        }
-        WalletSection {
-            Toggle(isOn: $fopTaxes) {
-                Label { Text("settings.fopTaxes", bundle: #bundle) } icon: { Image(systemName: "building.columns") }
-            }
-            .tint(Color.accent)
-        } header: {
-            if support == .notEligible { Text("settings.group.features", bundle: #bundle) }
-        } footer: {
-            Text("settings.fopTaxes.footer", bundle: #bundle)
         }
     }
 
