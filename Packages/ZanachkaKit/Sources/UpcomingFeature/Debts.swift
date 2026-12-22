@@ -361,7 +361,7 @@ struct DebtEditor: View {
     @State private var due = Date()
     @State private var failed = false
     @State private var confirmsDelete = false
-    @State private var initial: String?
+    @State private var loaded = false
     @Environment(\.dismiss) private var dismiss
     @Environment(\.locale) private var locale
     @Environment(\.calendar) private var calendar
@@ -426,7 +426,7 @@ struct DebtEditor: View {
             #endif
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    DiscardButton(isDirty: isDirty) { dismiss() }
+                    Button(role: .cancel) { dismiss() }
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button(role: .confirm) { save() }
@@ -434,7 +434,8 @@ struct DebtEditor: View {
                 }
             }
             .task {
-                guard initial == nil else { return }
+                // Runs again when the currency picker pops; the form keeps what was typed.
+                guard !loaded else { return }
                 if let editing {
                     direction = editing.direction
                     name = editing.name
@@ -446,15 +447,10 @@ struct DebtEditor: View {
                         due = date
                     }
                 }
-                initial = snapshot
+                loaded = true
             }
         }
-        .interactiveDismissDisabled(isDirty)
     }
-
-    var snapshot: String { ["\(direction)", name, amount, currency, "\(hasDue)", "\(due.timeIntervalSince1970)"].joined(separator: "|") }
-
-    var isDirty: Bool { initial.map { $0 != snapshot } ?? false }
 
     var currencies: [String] { debtCurrencies.contains(currency) ? debtCurrencies : debtCurrencies + [currency] }
 

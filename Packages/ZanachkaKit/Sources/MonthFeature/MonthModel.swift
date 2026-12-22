@@ -209,7 +209,7 @@ public final class MonthModel: SyncSource {
         let rates = try? await store.perform { store in
             Dictionary(uniqueKeysWithValues: months.map { month -> (MonthKey, [String: Double]) in
                 let day = DisplayCurrency.rateDay(month, calendar: calendar)
-                return (month, Dictionary(uniqueKeysWithValues: ["USD", "EUR"].compactMap { c in ((try? store.rate(c, on: day)) ?? nil).map { (c, $0) } }))
+                return (month, Dictionary(uniqueKeysWithValues: DisplayCurrency.allCases.dropFirst().map(\.rawValue).compactMap { c in ((try? store.rate(c, on: day)) ?? nil).map { (c, $0) } }))
             })
         }
         if let rates, rates != displayRates { displayRates = rates }

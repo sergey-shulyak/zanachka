@@ -286,7 +286,7 @@ struct AmountSheet: View {
             .navigationTitle(title)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    DiscardButton(isDirty: !text.isEmpty) { dismiss() }
+                    Button(role: .cancel) { dismiss() }
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button(role: .confirm) {
@@ -298,7 +298,6 @@ struct AmountSheet: View {
             }
         }
         .presentationDetents([.medium])
-        .interactiveDismissDisabled(!text.isEmpty)
     }
 }
 
@@ -344,7 +343,7 @@ struct AddHoldingSheet: View {
             .inlineTitleAtAccessibilitySizes()
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    DiscardButton(isDirty: isDirty) { dismiss() }
+                    Button(role: .cancel) { dismiss() }
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button(role: .confirm) {
@@ -359,8 +358,6 @@ struct AddHoldingSheet: View {
                 }
             }
         }
-        .interactiveDismissDisabled(isDirty)
     }
 
-    var isDirty: Bool { !name.isEmpty || !amount.isEmpty || !limit.isEmpty || currency != currencies[0] }
 }

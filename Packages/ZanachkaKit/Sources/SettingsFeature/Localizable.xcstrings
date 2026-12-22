@@ -137,6 +137,23 @@
         }
       }
     },
+    "settings.about.madeIn" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Made with ❤️ in Ukraine"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Зроблено з ❤️ в Україні"
+          }
+        }
+      }
+    },
     "settings.about.privacy" : {
       "extractionState" : "manual",
       "localizations" : {

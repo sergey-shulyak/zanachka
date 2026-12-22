@@ -358,6 +358,8 @@ public struct RecurringMark: Identifiable, Sendable, Equatable, Codable {
     /// Set with `day` for a payment added by hand; nil for one the app found.
     public var amountMinor: Int?
     public var day: Int?
+    /// The currency of `amountMinor`; nil means hryvnias.
+    public var currency: String?
     public var isIgnored = false
     /// The month ("yyyy-MM") the user marked as paid or not paid; `markedPaid` says which.
     public var markedMonth: String?
@@ -810,6 +812,10 @@ package func migrate(_ database: any DatabaseWriter, upTo version: String? = nil
     migrator.registerMigration("v20") { db in
         // Additive and nullable, so devices on the older schema keep syncing.
         try db.execute(sql: #"ALTER TABLE "withdrawalMarks" ADD COLUMN "investmentID" TEXT"#)
+    }
+    migrator.registerMigration("v21") { db in
+        // Additive and nullable, so devices on the older schema keep syncing.
+        try db.execute(sql: #"ALTER TABLE "recurringMarks" ADD COLUMN "currency" TEXT"#)
     }
     if let version { try migrator.migrate(database, upTo: version) } else { try migrator.migrate(database) }
 }

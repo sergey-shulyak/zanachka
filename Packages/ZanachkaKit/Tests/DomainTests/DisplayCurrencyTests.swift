@@ -5,13 +5,15 @@ import Testing
 @Suite struct DisplayCurrencyTests {
     @Test func unknownStoredValueIsHryvnias() {
         #expect(DisplayCurrency(stored: "EUR") == .eur)
-        #expect(DisplayCurrency(stored: "GBP") == .uah)
+        #expect(DisplayCurrency(stored: "GBP") == .gbp)
+        #expect(DisplayCurrency(stored: "CHF") == .uah)
         #expect(DisplayCurrency(stored: "") == .uah)
     }
 
     @Test func convertsAtOneRateAndFallsBackWithoutIt() {
         #expect(DisplayCurrency.usd.money(415_00, rate: 41.5) == Money(minor: 10_00, currency: "USD"))
         #expect(DisplayCurrency.eur.money(415_00, rate: 50) == Money(minor: 8_30, currency: "EUR"))
+        #expect(DisplayCurrency.pln.money(415_00, rate: 10) == Money(minor: 41_50, currency: "PLN"))
         #expect(DisplayCurrency.uah.money(415_00, rate: 41.5) == Money.init(minor: 415_00, currency: "UAH"))
         #expect(DisplayCurrency.usd.money(415_00, rate: nil) == Money(minor: 415_00, currency: "UAH"))
         #expect(DisplayCurrency.usd.money(415_00, rate: 0) == Money(minor: 415_00, currency: "UAH"))

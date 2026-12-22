@@ -117,13 +117,19 @@ struct RecurringDetailView: View {
             if let item, let month = model.overview?.month {
                 Section {
                     VStack(spacing: 4) {
-                        Text(Money.uah(item.amountMinor).formatted(locale: locale))
+                        Text(Money(minor: item.ownMinor, currency: item.currency).formatted(locale: locale))
                             .font(.amount())
                             .monospacedDigit()
                             .fontDesign(.rounded)
                             .minimumScaleFactor(0.5)
                             .lineLimit(1)
                             .foregroundStyle(Color.ink)
+                        if item.currency != "UAH" {
+                            Text(verbatim: "≈ " + Money.uah(item.amountMinor).formatted(locale: locale))
+                                .font(.footnote)
+                                .monospacedDigit()
+                                .foregroundStyle(Color.textSecondary)
+                        }
                         RecurringStatusLine(item: item, month: month).font(.footnote)
                     }
                     .frame(maxWidth: .infinity)
@@ -187,10 +193,14 @@ struct RecurringEditor: View {
     let editing: UpcomingOverview.Item?
     @State private var name = ""
     @State private var amount = ""
+    @State private var currency = "UAH"
     @State private var day = Calendar.current.component(.day, from: Date())
     @State private var failed = false
     @Environment(\.dismiss) private var dismiss
     @Environment(\.locale) private var locale
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    var currencies: [String] { debtCurrencies.contains(currency) ? debtCurrencies : debtCurrencies + [currency] }
 
     var body: some View {
         NavigationStack {
@@ -199,7 +209,13 @@ struct RecurringEditor: View {
                     // The name is what groups the bank's payments, so it stays once the payment exists.
                     TextField(text: $name) { Text("upcoming.editor.name", bundle: #bundle) }
                         .disabled(editing != nil)
-                    AmountRow(Text("upcoming.editor.amount", bundle: #bundle), text: $amount, currency: "UAH")
+                    AmountRow(Text("upcoming.editor.amount", bundle: #bundle), text: $amount, currency: currency)
+                    Picker(selection: $currency) {
+                        ForEach(currencies, id: \.self) { Text(verbatim: Money.pickerName($0, locale: locale)) }
+                    } label: {
+                        Text("debts.currency", bundle: #bundle)
+                    }
+                    .pickerStyle(navigationLinkAt: typeSize)
                     Picker(selection: $day) {
                         ForEach(1...31, id: \.self) { Text($0, format: .number).tag($0) }
                     } label: {
@@ -230,7 +246,8 @@ struct RecurringEditor: View {
                 guard let editing else { return }
                 name = editing.description
                 day = editing.day
-                amount = Money(minor: editing.amountMinor, currency: "UAH").decimal
+                currency = editing.currency
+                amount = Money(minor: editing.ownMinor, currency: editing.currency).decimal
                     .formatted(.number.precision(.fractionLength(0...2)).grouping(.never).locale(locale))
             }
         }
@@ -239,13 +256,13 @@ struct RecurringEditor: View {
     var trimmed: String { name.trimmingCharacters(in: .whitespacesAndNewlines) }
 
     var minor: Int? {
-        Money.parse(amount, currency: "UAH", locale: locale).flatMap { $0 > 0 ? $0 : nil }
+        Money.parse(amount, currency: currency, locale: locale).flatMap { $0 > 0 ? $0 : nil }
     }
 
     func save() {
         guard let minor else { return }
-        let (name, day) = (trimmed, day)
-        Task { if await model.addRecurring(name, amountMinor: minor, day: day) { dismiss() } else { failed = true } }
+        let (name, day, currency) = (trimmed, day, currency)
+        Task { if await model.addRecurring(name, amountMinor: minor, currency: currency, day: day) { dismiss() } else { failed = true } }
     }
 }
 

@@ -69,6 +69,21 @@ import Testing
         #expect(try s.exportFile().recurringMarks?.count == 2)
     }
 
+    @Test func addedInAnotherCurrencyCountsInHryvniasAtTheNBURate() throws {
+        let s = try store()
+        try s.addRecurring("Cloud", amountMinor: 1_000, currency: "USD", day: 20)
+        var item = try #require(try s.upcoming(month, today: date(10), calendar: calendar).items.first { $0.description == "Cloud" })
+        #expect(item.amountMinor == 1_000 && item.ownMinor == 1_000 && item.currency == "USD")
+        try s.save(rates: [NBURate(date: FX.nbuDate(date(9)), currency: "USD", rate: 41.5)])
+        let o = try s.upcoming(month, today: date(10), calendar: calendar)
+        item = try #require(o.items.first { $0.description == "Cloud" })
+        #expect(item.amountMinor == 41_500 && item.ownMinor == 1_000 && item.currency == "USD")
+        #expect(o.remainingMinor >= 41_500)
+        let before = try s.ignoreRecurring("Cloud")
+        try s.restoreRecurring(before)
+        #expect(try s.upcoming(month, today: date(10), calendar: calendar).items.first { $0.description == "Cloud" }?.currency == "USD")
+    }
+
     @Test func historyListsTheMerchantsPaymentsNewestFirst() throws {
         let s = try store()
         #expect(try s.recurringHistory("internet").map(\.amountMinor) == [-30_000, -30_000, -30_000])

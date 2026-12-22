@@ -221,25 +221,6 @@ public enum CategoryFamily: String, CaseIterable, Sendable {
     ]
 }
 
-/// An editor's Cancel: asks before throwing typed changes away. Pair it with `interactiveDismissDisabled(isDirty)`.
-public struct DiscardButton: View {
-    let isDirty: Bool
-    let discard: () -> Void
-    @State private var asking = false
-
-    public init(isDirty: Bool, discard: @escaping () -> Void) {
-        self.isDirty = isDirty
-        self.discard = discard
-    }
-
-    public var body: some View {
-        Button(role: .cancel) { if isDirty { asking = true } else { discard() } }
-            .confirmationDialog(Text("discard.title", bundle: #bundle), isPresented: $asking, titleVisibility: .visible) {
-                Button(role: .destructive) { discard() } label: { Text("discard.confirm", bundle: #bundle) }
-            }
-    }
-}
-
 /// Text that wraps only between words; a word wider than the line shrinks instead of breaking or hyphenating.
 public struct WholeWords: View {
     let words: [String]

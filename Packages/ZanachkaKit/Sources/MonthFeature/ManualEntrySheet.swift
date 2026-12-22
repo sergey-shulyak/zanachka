@@ -25,7 +25,6 @@ struct ManualEntrySheet: View {
     @State private var amount = ""
     @State private var category: String?
     @State private var date = Date()
-    @State private var initial: String?
     @State private var lastCategory = [Kind: String]()
     @State private var flagged = Set<Field>()
     @State private var refocus = 0
@@ -136,10 +135,9 @@ struct ManualEntrySheet: View {
         .navigationTitle(editing == nil ? Text("entry.title", bundle: #bundle) : Text("entry.edit.title", bundle: #bundle))
         .inlineTitleAtAccessibilitySizes()
         .navigationBarBackButtonHidden(done != nil)
-        .interactiveDismissDisabled(isDirty)
         .toolbar {
             ToolbarItem(placement: .cancellationAction) {
-                DiscardButton(isDirty: isDirty) { dismiss() }
+                Button(role: .cancel) { dismiss() }
             }
             ToolbarItem(placement: .confirmationAction) {
                 Button(role: .confirm) { save() }
@@ -180,7 +178,6 @@ struct ManualEntrySheet: View {
                 category = Self.defaultCategory(for: .expense, last: lastCategory[.expense])
             }
             holdings = list
-            initial = snapshot
         }
         .sheetStack(done == nil)
     }
@@ -223,8 +220,6 @@ struct ManualEntrySheet: View {
     }
 
     var snapshot: String { [kind.rawValue, holdingID ?? "", toHoldingID ?? "", description, amount, category ?? "", "\(date.timeIntervalSince1970)"].joined(separator: "|") }
-
-    var isDirty: Bool { initial.map { $0 != snapshot } ?? false }
 
     func save() {
         let found = problems
@@ -505,7 +500,7 @@ struct NewInvestmentStep: View {
     @Environment(\.locale) private var locale
     @Environment(\.dynamicTypeSize) private var typeSize
 
-    static let currencies = ["UAH", "USD", "EUR"]
+    static let currencies = DisplayCurrency.allCases.map(\.rawValue)
 
     var body: some View {
         WalletForm {

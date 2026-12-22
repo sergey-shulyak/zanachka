@@ -130,8 +130,8 @@ public final class UpcomingModel {
         _ = await write { try $0.restoreRecurring(before) }
     }
 
-    func addRecurring(_ name: String, amountMinor: Int, day: Int) async -> Bool {
-        await write { try $0.addRecurring(name, amountMinor: amountMinor, day: day) }
+    func addRecurring(_ name: String, amountMinor: Int, currency: String, day: Int) async -> Bool {
+        await write { try $0.addRecurring(name, amountMinor: amountMinor, currency: currency, day: day) }
     }
 
     func history(_ key: String) async -> [OutRow] {
@@ -406,7 +406,7 @@ struct UpcomingRow: View {
     }
 
     var amountText: some View {
-        Text(Money.uah(item.amountMinor).formatted(locale: locale))
+        Text(Money(minor: item.ownMinor, currency: item.currency).formatted(locale: locale))
             .monospacedDigit()
             .fontDesign(.rounded)
             .foregroundStyle(item.status == .paid ? Color.textSecondary : Color.ink)

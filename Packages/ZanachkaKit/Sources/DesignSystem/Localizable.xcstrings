@@ -745,40 +745,6 @@
         }
       }
     },
-    "discard.title": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Discard changes?"
-          }
-        },
-        "uk": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Відкинути зміни?"
-          }
-        }
-      }
-    },
-    "discard.confirm": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Discard Changes"
-          }
-        },
-        "uk": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Відкинути зміни"
-          }
-        }
-      }
-    },
     "notAffiliated": {
       "extractionState": "manual",
       "localizations": {

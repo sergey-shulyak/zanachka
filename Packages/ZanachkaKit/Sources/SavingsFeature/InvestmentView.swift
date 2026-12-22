@@ -196,7 +196,7 @@ struct AddInvestmentSheet: View {
             .navigationTitle(Text("savings.investment.add", bundle: #bundle))
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    DiscardButton(isDirty: isDirty) { dismiss() }
+                    Button(role: .cancel) { dismiss() }
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button(role: .confirm) {
@@ -214,10 +214,8 @@ struct AddInvestmentSheet: View {
                 }
             }
         }
-        .interactiveDismissDisabled(isDirty)
     }
 
-    var isDirty: Bool { !name.isEmpty || !amount.isEmpty || kind != .deposit || currency != "UAH" }
 }
 
 extension InvestmentView {

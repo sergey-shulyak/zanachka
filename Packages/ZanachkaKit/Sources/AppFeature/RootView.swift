@@ -665,6 +665,8 @@ extension DisplayCurrency {
         case .uah: "hryvniasign"
         case .usd: "dollarsign"
         case .eur: "eurosign"
+        case .pln: "polishzlotysign"
+        case .gbp: "sterlingsign"
         }
     }
 }

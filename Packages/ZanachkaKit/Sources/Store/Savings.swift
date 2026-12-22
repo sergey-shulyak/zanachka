@@ -123,7 +123,7 @@ extension Store {
             hasUncounted: (converted + investedUAH).contains(nil),
             cards: cards, jars: jars, holdings: held, investments: invested, investmentsMinor: investmentsMinor, rates: rates,
             prices: try cryptoPrices().filter { coins.contains($0.id) },
-            displayRates: Dictionary(uniqueKeysWithValues: try ["USD", "EUR"].compactMap { c in try rate(c, on: today).map { (c, $0) } }))
+            displayRates: Dictionary(uniqueKeysWithValues: try DisplayCurrency.allCases.dropFirst().map(\.rawValue).compactMap { c in try rate(c, on: today).map { (c, $0) } }))
     }
 
     /// "Mono Black USD": monobank's card type as people know it, plus the currency.

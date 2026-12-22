@@ -2,7 +2,7 @@ import Foundation
 
 /// The currency Savings' total and Overview's totals are shown in; everything else stays in its own currency.
 public enum DisplayCurrency: String, CaseIterable, Identifiable, Sendable {
-    case uah = "UAH", usd = "USD", eur = "EUR"
+    case uah = "UAH", usd = "USD", eur = "EUR", pln = "PLN", gbp = "GBP"
 
     public static let key = "zanachka.displayCurrency"
     public var id: String { rawValue }

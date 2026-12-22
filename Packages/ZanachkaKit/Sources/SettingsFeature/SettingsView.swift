@@ -240,6 +240,7 @@ extension SettingsView {
                 Text("settings.about.licence", bundle: #bundle)
                 NotAffiliatedNote()
                 Text("settings.about.advice", bundle: #bundle)
+                Text("settings.about.madeIn", bundle: #bundle)
             }
         }
     }

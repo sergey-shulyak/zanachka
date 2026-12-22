@@ -121,4 +121,4 @@ public final class SavingsModel {
 /// Currencies and coins offered for a card.
 let holdingCurrencies = Money.holdingCurrencies
 /// Coins live in Crypto, so investments are in money only.
-let investmentCurrencies = ["UAH", "USD", "EUR"]
+let investmentCurrencies = DisplayCurrency.allCases.map(\.rawValue)

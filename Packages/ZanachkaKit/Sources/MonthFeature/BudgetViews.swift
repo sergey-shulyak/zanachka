@@ -76,7 +76,6 @@ struct BudgetSheet: View {
     @State private var amount = ""
     @State private var failed = false
     @State private var confirmingRemove = false
-    @State private var initial = ""
     @Environment(\.dismiss) private var dismiss
     @Environment(\.locale) private var locale
 
@@ -106,7 +105,7 @@ struct BudgetSheet: View {
             #endif
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    DiscardButton(isDirty: amount != initial) { dismiss() }
+                    Button(role: .cancel) { dismiss() }
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button(role: .confirm) { if let minor { save(minor) } }
@@ -116,10 +115,8 @@ struct BudgetSheet: View {
             .onAppear {
                 guard amount.isEmpty, let current else { return }
                 amount = Money(minor: current, currency: "UAH").decimal.formatted(.number.grouping(.never).locale(locale))
-                initial = amount
             }
         }
-        .interactiveDismissDisabled(amount != initial)
     }
 
     var minor: Int? {

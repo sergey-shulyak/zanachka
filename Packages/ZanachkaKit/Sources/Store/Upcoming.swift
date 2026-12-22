@@ -7,7 +7,11 @@ public struct UpcomingOverview: Sendable, Equatable {
     public struct Item: Sendable, Equatable, Identifiable {
         public var description: String
         public var categoryKey: String?
+        /// In hryvnias; a payment added in another currency is converted at the latest NBU rate.
         public var amountMinor: Int
+        /// What the user typed, in `currency`; equals `amountMinor` for hryvnias.
+        public var ownMinor: Int
+        public var currency: String
         public var paidMinor: Int
         public var day: Int
         public var status: Recurring.Status
@@ -27,11 +31,14 @@ public struct UpcomingOverview: Sendable, Equatable {
 extension Store {
     public func upcoming(_ month: MonthKey, today: Date = Date(), calendar: Calendar = .current) throws -> UpcomingOverview {
         let marks = try recurringMarks()
-        let items = Self.recurring(Self.outRows(try classifiedRows()), marks: marks, month: month, today: today, calendar: calendar).map { r in
-            UpcomingOverview.Item(
-                description: r.description, categoryKey: r.categoryKey, amountMinor: r.amount, paidMinor: r.paid, day: r.day,
-                status: r.status, key: Recurring.key(r.description),
-                isManual: marks.contains { $0.id == RecurringMark.id(for: Recurring.key(r.description)) && $0.amountMinor != nil })
+        let toUAH = { (minor: Int, currency: String) in (try? self.uahMinor(minor, currency: currency, at: today)) ?? nil }
+        let items = Self.recurring(Self.outRows(try classifiedRows()), marks: marks, month: month, today: today, calendar: calendar, toUAH: toUAH).map { r in
+            let mark = marks.first { $0.id == RecurringMark.id(for: Recurring.key(r.description)) && $0.amountMinor != nil }
+            let foreign = mark.flatMap { m in m.currency.flatMap { $0 == "UAH" ? nil : (m.amountMinor!, $0) } }
+            return UpcomingOverview.Item(
+                description: r.description, categoryKey: r.categoryKey, amountMinor: r.amount, ownMinor: foreign?.0 ?? r.amount,
+                currency: foreign?.1 ?? "UAH", paidMinor: r.paid, day: r.day,
+                status: r.status, key: Recurring.key(r.description), isManual: mark != nil)
         }
         return UpcomingOverview(
             month: month, items: items,
@@ -45,14 +52,17 @@ extension Store {
     /// The payments the app found, with the user's marks applied: ignored ones dropped, ones added by hand included,
     /// and "paid" or "not paid" for the month taking precedence over what the bank shows.
     static func recurring(
-        _ rows: [OutRow], marks: [RecurringMark], month: MonthKey, today: Date, calendar: Calendar
+        _ rows: [OutRow], marks: [RecurringMark], month: MonthKey, today: Date, calendar: Calendar,
+        toUAH: (Int, String) -> Int? = { minor, _ in minor }
     ) -> [Recurring] {
         let byID = Dictionary(marks.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
         let mark = { (r: Recurring) in byID[RecurringMark.id(for: Recurring.key(r.description))] }
         var out = findRecurring(rows, month: month, today: today, calendar: calendar).filter { mark($0)?.isIgnored != true }
         let days = calendar.range(of: .day, in: .month, for: month.interval(in: calendar).start)?.count ?? 31
         for m in marks where !m.isIgnored {
-            guard let amount = m.amountMinor, let day = m.day.map({ min(max($0, 1), days) }) else { continue }
+            guard let own = m.amountMinor, let day = m.day.map({ min(max($0, 1), days) }) else { continue }
+            // Without a rate yet, the typed amount stands in rather than nothing.
+            let amount = m.currency.map { $0 == "UAH" ? own : toUAH(own, $0) ?? own } ?? own
             if let i = out.firstIndex(where: { mark($0)?.id == m.id }) {
                 out[i].amount = amount
                 out[i].day = day
@@ -98,6 +108,7 @@ extension Store {
             m.isIgnored = true
             m.amountMinor = nil
             m.day = nil
+            m.currency = nil
         }
         return before
     }
@@ -108,15 +119,17 @@ extension Store {
             m.isIgnored = before.isIgnored
             m.amountMinor = before.amountMinor
             m.day = before.day
+            m.currency = before.currency
         }
     }
 
     /// A monthly payment the app didn't find; for one it found, the amount and day replace its own.
-    public func addRecurring(_ name: String, amountMinor: Int, day: Int, at date: Date = Date()) throws {
+    public func addRecurring(_ name: String, amountMinor: Int, currency: String = "UAH", day: Int, at date: Date = Date()) throws {
         try editMark(name, at: date) { m in
             m.name = name
             m.isIgnored = false
             m.amountMinor = amountMinor
+            m.currency = currency == "UAH" ? nil : currency
             m.day = day
         }
     }
