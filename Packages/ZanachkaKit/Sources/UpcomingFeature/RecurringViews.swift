@@ -12,7 +12,7 @@ struct RecurringLink: View {
     var actions = true
 
     var body: some View {
-        let link = NavigationLink(value: UpcomingRoute.payment(item.key)) { UpcomingRow(item: item, month: month) }
+        let link = DetailLink(value: UpcomingRoute.payment(item.key)) { UpcomingRow(item: item, month: month) }
         if actions {
             link
                 .swipeActions(edge: .leading) { RecurringPaidButton(model: model, item: item) }

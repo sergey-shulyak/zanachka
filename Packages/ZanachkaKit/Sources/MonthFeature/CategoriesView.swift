@@ -3,7 +3,32 @@ import Domain
 import Store
 import SwiftUI
 
-struct CategoriesRoute: Hashable {}
+public struct CategoriesRoute: Hashable {
+    public init() {}
+}
+
+/// A sidebar tab's first page: one category of the shown month, or all of them with nil.
+public struct CategoriesTab: View {
+    let model: MonthModel
+    let key: String?
+    @Namespace private var namespace
+
+    public init(model: MonthModel, key: String? = nil) {
+        self.model = model
+        self.key = key
+    }
+
+    public var body: some View {
+        Group {
+            if let key {
+                CategoryView(key: key, model: model)
+            } else {
+                CategoriesView(model: model, namespace: namespace)
+            }
+        }
+        .monthDestinations(model: model, namespace: namespace)
+    }
+}
 
 /// Every category of the month, most spent first; each opens its category page.
 struct CategoriesView: View {
@@ -17,13 +42,13 @@ struct CategoriesView: View {
         let rate = model.rate(currency, for: model.month)
         WalletList {
             ForEach(model.overview?.categories ?? []) { c in
-                NavigationLink(value: CategoryRoute(key: c.key)) { CategoryTotalRow(total: c, currency: currency, rate: rate) }
+                DetailLink(value: CategoryRoute(key: c.key)) { CategoryTotalRow(total: c, currency: currency, rate: rate) }
                     .accessibilityHint(Text("categoryPage.hint", bundle: #bundle))
                     .matchedTransitionSource(id: c.key, in: namespace)
             }
             if let overview = model.overview { BudgetSection(key: nil, use: overview.totalBudget, editing: $editingBudget) }
             Section {
-                NavigationLink(value: RulesRoute()) {
+                DetailLink(value: RulesRoute()) {
                     Label { Text("rules.title", bundle: #bundle).foregroundStyle(Color.ink) } icon: { Image(systemName: "pin") }
                 }
             }
@@ -32,7 +57,7 @@ struct CategoriesView: View {
         .navigationTitle(Text("month.categories", bundle: #bundle))
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
-                NavigationLink(value: CustomCategoriesRoute()) {
+                DetailLink(value: CustomCategoriesRoute()) {
                     Text("categories.editList", bundle: #bundle)
                 }
             }
@@ -128,11 +153,11 @@ struct TopCategories: View {
 
     var body: some View {
         ForEach(categories.prefix(3)) { c in
-            NavigationLink(value: CategoryRoute(key: c.key)) { CategoryTotalRow(total: c, currency: currency, rate: rate) }
+            DetailLink(value: CategoryRoute(key: c.key)) { CategoryTotalRow(total: c, currency: currency, rate: rate) }
                 .accessibilityHint(Text("categoryPage.hint", bundle: #bundle))
                 .matchedTransitionSource(id: c.key, in: namespace)
         }
-        NavigationLink(value: CategoriesRoute()) {
+        DetailLink(value: CategoriesRoute()) {
             LabeledContent {
                 Text(categories.count, format: .number)
             } label: {

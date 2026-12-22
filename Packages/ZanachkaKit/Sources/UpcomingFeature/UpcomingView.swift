@@ -157,6 +157,33 @@ enum UpcomingRoute: Hashable {
     case taxes
 }
 
+/// An Upcoming page by its route, pushed in compact width or shown as the detail in regular width.
+public struct UpcomingDestination: View {
+    let route: AnyHashable
+    let model: UpcomingModel
+
+    public init(route: AnyHashable, model: UpcomingModel) {
+        self.route = route
+        self.model = model
+    }
+
+    public var body: some View {
+        switch route.base as? UpcomingRoute {
+        case .payment(let key): RecurringDetailView(model: model, key: key)
+        case .debt(let id): DebtDetailView(model: model, id: id)
+        case .paidDebts: PaidDebtsView(model: model)
+        case .taxes: TaxesView(model: model.taxes)
+        case nil: EmptyView()
+        }
+    }
+}
+
+extension View {
+    public func upcomingDestinations(model: UpcomingModel) -> some View {
+        navigationDestination(for: UpcomingRoute.self) { UpcomingDestination(route: $0, model: model) }
+    }
+}
+
 public struct UpcomingView: View {
     let model: UpcomingModel
     let sync: (any SyncSource)?
@@ -281,14 +308,7 @@ public struct UpcomingView: View {
         .safeAreaInset(edge: .bottom) { RemovedBar(model: model) }
         .animation(Motion.value, value: model.removed?.id)
         .bankPull(sync)
-        .navigationDestination(for: UpcomingRoute.self) { route in
-            switch route {
-            case .payment(let key): RecurringDetailView(model: model, key: key)
-            case .debt(let id): DebtDetailView(model: model, id: id)
-            case .paidDebts: PaidDebtsView(model: model)
-            case .taxes: TaxesView(model: model.taxes)
-            }
-        }
+        .upcomingDestinations(model: model)
         .sheet(isPresented: $adding) { RecurringEditor(model: model, editing: nil) }
         // Also when a sync starts and ends, so a pull here shows what it brought.
         .task(id: sync?.syncProgress == nil) { await model.reload() }
@@ -348,7 +368,7 @@ struct TaxesRow: View {
     @Environment(\.locale) private var locale
 
     var body: some View {
-        NavigationLink(value: UpcomingRoute.taxes) {
+        DetailLink(value: UpcomingRoute.taxes) {
             HStack(spacing: 12) {
                 Image(systemName: "building.columns")
                     .foregroundStyle(Color.accent)

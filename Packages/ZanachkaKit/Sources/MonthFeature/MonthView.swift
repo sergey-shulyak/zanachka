@@ -35,8 +35,12 @@ public struct MonthView: View {
     @Environment(\.locale) private var locale
     /// False on the onboarding sample, where nothing is added.
 
-    public init(model: MonthModel) {
+    /// The zoom's namespace when the app's stack builds the pushed category page itself.
+    private var zoom: Namespace.ID?
+
+    public init(model: MonthModel, zoom: Namespace.ID? = nil) {
         self.model = model
+        self.zoom = zoom
     }
 
     private var currency: DisplayCurrency { DisplayCurrency(stored: storedCurrency) }
@@ -134,7 +138,7 @@ public struct MonthView: View {
                 }
                 if !o.categories.isEmpty {
                     WalletSection {
-                        TopCategories(categories: o.categories, namespace: categories, currency: currency, rate: model.rate(currency, for: model.month))
+                        TopCategories(categories: o.categories, namespace: zoom ?? categories, currency: currency, rate: model.rate(currency, for: model.month))
                             .listRowBackground(marginReader)
                     } header: {
                         Text("month.categoriesHeader", bundle: #bundle)
@@ -143,7 +147,7 @@ public struct MonthView: View {
                 } else {
                     // Budgets, rules and custom categories live behind it, so it stays before any spending.
                     Section {
-                        NavigationLink(value: CategoriesRoute()) { Text("month.categories", bundle: #bundle) }
+                        DetailLink(value: CategoriesRoute()) { Text("month.categories", bundle: #bundle) }
                             .listRowBackground(marginReader)
                     }
                 }
@@ -154,7 +158,7 @@ public struct MonthView: View {
                     WalletSection {
                         ForEach(o.latest) { PaymentRow(row: $0, model: model, action: $action, showsDay: true) }
                         // The count sits before the chevron, as in Settings.
-                        NavigationLink(value: PaymentsRoute()) {
+                        DetailLink(value: PaymentsRoute()) {
                             LabeledContent {
                                 Text(o.paymentCount, format: .number)
                             } label: {
@@ -193,24 +197,7 @@ public struct MonthView: View {
         .task { await model.followChanges() }
         // After a currency switch or a swipe, only the missing month-end rates are fetched; sums are not recomputed.
         .task(id: "\(storedCurrency)|\(model.month)|\(model.pages.count)") { await model.loadRates(for: currency) }
-        .navigationDestination(for: CategoriesRoute.self) { _ in
-            CategoriesView(model: model, namespace: categories)
-        }
-        .navigationDestination(for: CustomCategoriesRoute.self) { _ in
-            CustomCategoriesView(model: model)
-        }
-        .navigationDestination(for: RulesRoute.self) { _ in
-            RulesView(model: model)
-        }
-        .navigationDestination(for: PaymentsRoute.self) { _ in
-            PaymentsView(model: model)
-        }
-        .navigationDestination(for: CategoryRoute.self) { route in
-            CategoryView(key: route.key, model: model)
-            #if os(iOS)
-                .navigationTransition(.zoom(sourceID: route.key, in: categories))
-            #endif
-        }
+        .monthDestinations(model: model, namespace: zoom ?? categories)
         .paymentActions($action, model: model)
         .onChange(of: model.month, initial: true) {
             lobe = nil
@@ -580,11 +567,69 @@ struct ListMarginReader: View {
     }
 }
 
-struct CategoryRoute: Hashable {
+/// A Month page by its route; nil is every payment of the month, Overview's detail in regular width.
+public struct MonthDestination: View {
+    let route: AnyHashable?
+    let model: MonthModel
+    let namespace: Namespace.ID
+
+    public init(route: AnyHashable?, model: MonthModel, namespace: Namespace.ID) {
+        self.route = route
+        self.model = model
+        self.namespace = namespace
+    }
+
+    /// The route of the page shown with no route.
+    public static var allPayments: AnyHashable { PaymentsRoute() }
+
+    public var body: some View {
+        switch route?.base {
+        case is CategoriesRoute: CategoriesView(model: model, namespace: namespace)
+        case is CustomCategoriesRoute: CustomCategoriesView(model: model)
+        case is RulesRoute: RulesView(model: model)
+        case let category as CategoryRoute: CategoryView(key: category.key, model: model).modifier(CategoryZoom(key: category.key, namespace: namespace))
+        default: PaymentsView(model: model)
+        }
+    }
+}
+
+/// The zoom needs its source row in the same stack, which only compact width has.
+struct CategoryZoom: ViewModifier {
     let key: String
+    let namespace: Namespace.ID
+    @Environment(\.horizontalSizeClass) private var sizeClass
+
+    func body(content: Content) -> some View {
+        #if os(iOS)
+            if sizeClass == .compact {
+                content.navigationTransition(.zoom(sourceID: key, in: namespace))
+            } else {
+                content
+            }
+        #else
+            content
+        #endif
+    }
+}
+
+public struct CategoryRoute: Hashable {
+    let key: String
+
+    public init(key: String) {
+        self.key = key
+    }
 }
 
 extension View {
+    /// The pages Month pushes, also registered by the sidebar's category tabs and the detail column.
+    public func monthDestinations(model: MonthModel, namespace: Namespace.ID) -> some View {
+        navigationDestination(for: CategoriesRoute.self) { MonthDestination(route: $0, model: model, namespace: namespace) }
+            .navigationDestination(for: CustomCategoriesRoute.self) { MonthDestination(route: $0, model: model, namespace: namespace) }
+            .navigationDestination(for: RulesRoute.self) { MonthDestination(route: $0, model: model, namespace: namespace) }
+            .navigationDestination(for: PaymentsRoute.self) { MonthDestination(route: $0, model: model, namespace: namespace) }
+            .navigationDestination(for: CategoryRoute.self) { MonthDestination(route: $0, model: model, namespace: namespace) }
+    }
+
     /// A section that spans the list's full width; its content applies the list margin itself.
     func fullWidthSection() -> some View {
         #if os(iOS)

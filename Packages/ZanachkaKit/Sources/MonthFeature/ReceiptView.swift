@@ -131,6 +131,8 @@ struct ReceiptView: View {
     let model: MonthModel
     var picked: () -> Void = {}
     let act: (RowAction) -> Void
+    /// Set in an inspector or a detail column, which are not dismissed like a sheet.
+    var close: (() -> Void)?
     /// Pickers and the editor open inside the receipt rather than as a second sheet.
     @State private var pushed: RowAction?
     @State private var ruleSaved = false
@@ -151,7 +153,7 @@ struct ReceiptView: View {
                             Button(role: .destructive) {
                                 Task {
                                     await model.deleteManualEntry(row.id)
-                                    dismiss()
+                                    closeReceipt()
                                 }
                             } label: {
                                 Text("month.delete.action", bundle: #bundle)
@@ -223,12 +225,12 @@ struct ReceiptView: View {
             #endif
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button(role: .close) { dismiss() }
+                    Button(role: .close) { closeReceipt() }
                 }
             }
             .navigationDestination(isPresented: Binding(get: { pushed != nil }, set: { if !$0 { pushed = nil } })) {
                 if let pushed {
-                    RowActionSheet(action: pushed, model: model, next: { _ in }, picked: picked, done: { dismiss() })
+                    RowActionSheet(action: pushed, model: model, next: { _ in }, picked: picked, done: { closeReceipt() })
                 }
             }
         }
@@ -241,9 +243,13 @@ struct ReceiptView: View {
         case .delete: confirmingDelete = true
         case .recategorize, .withdraw, .invest, .repay, .lend, .edit: pushed = action
         case .receipt:
-            dismiss()
+            closeReceipt()
             act(action)
         }
+    }
+
+    func closeReceipt() {
+        if let close { close() } else { dismiss() }
     }
 
     /// A rule only makes sense for a bank row the user can sort.
