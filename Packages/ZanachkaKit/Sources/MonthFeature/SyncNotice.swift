@@ -42,8 +42,7 @@ public enum SyncNotice: Sendable, Equatable {
         let content = UNMutableNotificationContent()
         content.title = notice.title
         content.body = notice.body
-        // The app bundle carries the cash register sound; a missing file falls back to the default.
-        content.sound = notice == .finished ? UNNotificationSound(named: UNNotificationSoundName("cash-register.caf")) : .default
+        content.sound = .default
         try? await center.add(UNNotificationRequest(identifier: identifier, content: content, trigger: nil))
     }
 
