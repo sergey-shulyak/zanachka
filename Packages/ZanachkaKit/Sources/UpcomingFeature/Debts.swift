@@ -108,7 +108,7 @@ struct DebtsSections: View {
         if let debts {
             if !debts.paid.isEmpty {
                 Section {
-                    DetailLink(value: UpcomingRoute.paidDebts) {
+                    NavigationLink(value: UpcomingRoute.paidDebts) {
                         LabeledContent {
                             Text(debts.paid.count, format: .number)
                         } label: {
@@ -126,7 +126,7 @@ struct DebtLink: View {
     let item: DebtsOverview.Item
 
     var body: some View {
-        DetailLink(value: UpcomingRoute.debt(item.id)) { DebtRow(item: item) }
+        NavigationLink(value: UpcomingRoute.debt(item.id)) { DebtRow(item: item) }
     }
 }
 

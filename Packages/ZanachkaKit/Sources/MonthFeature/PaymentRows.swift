@@ -21,7 +21,6 @@ public struct PaymentRow: View {
     public var body: some View {
         Button { action = .receipt(row) } label: { DayRow(row: row, showsDay: showsDay).contentShape(.rect) }
             .buttonStyle(.plain)
-            .selectedInDetail(ShownReceipt(id: row.id))
             .accessibilityHint(Text("receipt.hint", bundle: #bundle))
             // Anchored here so the popover points at the row whose action asked.
             .confirmationDialog(
@@ -55,18 +54,11 @@ struct PaymentActions: ViewModifier {
     @Binding var action: RowAction?
     let model: MonthModel
     @State private var picked = 0
-    @Environment(\.showReceipt) private var showReceipt
 
     func body(content: Content) -> some View {
         content
             .sheet(item: sheet) { shown in
                 RowActionSheet(action: shown, model: model, next: { action = $0 }, picked: { picked += 1 })
-            }
-            .onChange(of: action?.id) {
-                if let showReceipt, case .receipt(let row) = action {
-                    action = nil
-                    showReceipt.open(row)
-                }
             }
             .sensoryFeedback(.selection, trigger: picked)
     }
@@ -76,51 +68,7 @@ struct PaymentActions: ViewModifier {
     }
 
     var sheet: Binding<RowAction?> {
-        Binding(
-            get: {
-                if deleting != nil { return nil }
-                if showReceipt != nil, case .receipt = action { return nil }
-                return action
-            }, set: { action = $0 })
-    }
-}
-
-/// A row whose receipt regular width shows beside the list.
-public struct ShownReceipt: Hashable {
-    let id: String
-
-    public init(id: String) {
-        self.id = id
-    }
-}
-
-/// Where a receipt opens instead of a sheet: regular width shows it beside the list.
-public struct ShowReceipt {
-    let open: @MainActor (MonthOverview.Row) -> Void
-
-    public init(_ open: @escaping @MainActor (MonthOverview.Row) -> Void) {
-        self.open = open
-    }
-}
-
-extension EnvironmentValues {
-    @Entry public var showReceipt: ShowReceipt?
-}
-
-/// A receipt shown in an inspector or a detail column; `close` replaces the sheet's dismiss.
-public struct ReceiptPage: View {
-    let row: MonthOverview.Row
-    let model: MonthModel
-    let close: () -> Void
-
-    public init(row: MonthOverview.Row, model: MonthModel, close: @escaping () -> Void) {
-        self.row = row
-        self.model = model
-        self.close = close
-    }
-
-    public var body: some View {
-        ReceiptView(row: row, model: model, act: { _ in }, close: close)
+        Binding(get: { deleting == nil ? action : nil }, set: { action = $0 })
     }
 }
 

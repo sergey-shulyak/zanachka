@@ -78,7 +78,7 @@ public struct SavingsView: View {
                 WalletSection {
                     ForEach(o.cards) { item in
                         if item.isManualCard {
-                            DetailLink(value: item.id) { ItemRow(item: item, symbol: "creditcard") }
+                            NavigationLink(value: item.id) { ItemRow(item: item, symbol: "creditcard") }
                         } else {
                             ItemRow(item: item, symbol: cardSymbol(item.cardType))
                         }
@@ -91,7 +91,7 @@ public struct SavingsView: View {
                 }
                 WalletSection {
                     ForEach(o.holdings.filter { !Money.coins.contains($0.currency) }) { item in
-                        DetailLink(value: item.id) { ItemRow(item: item, symbol: "banknote") }
+                        NavigationLink(value: item.id) { ItemRow(item: item, symbol: "banknote") }
                     }
                     Button { adding = true } label: {
                         Label { Text("savings.holding.add", bundle: #bundle) } icon: { Image(systemName: "plus") }
@@ -103,7 +103,7 @@ public struct SavingsView: View {
                 }
                 WalletSection {
                     ForEach(o.holdings.filter { Money.coins.contains($0.currency) }) { item in
-                        DetailLink(value: item.id) { ItemRow(item: item, symbol: "banknote", coin: .coin(item.currency)) }
+                        NavigationLink(value: item.id) { ItemRow(item: item, symbol: "banknote", coin: .coin(item.currency)) }
                     }
                     Button { addingCoin = true } label: {
                         Label { Text("savings.crypto.add", bundle: #bundle) } icon: { Image(systemName: "plus") }
@@ -116,7 +116,7 @@ public struct SavingsView: View {
                 if features.contains(.investments) {
                     WalletSection {
                         ForEach(o.investments) { item in
-                            DetailLink(value: InvestmentLink(id: item.id)) {
+                            NavigationLink(value: InvestmentLink(id: item.id)) {
                                 ItemRow(item: item, symbol: (item.investmentKind ?? .other).symbol)
                             }
                         }
@@ -141,7 +141,8 @@ public struct SavingsView: View {
         #endif
         .navigationTitle(Text("savings.title", bundle: #bundle))
         .inlineTitleAtAccessibilitySizes()
-        .savingsDestinations(model: model)
+        .navigationDestination(for: String.self) { HoldingView(model: model, id: $0) }
+        .navigationDestination(for: InvestmentLink.self) { InvestmentView(model: model, id: $0.id) }
         .pullToRefresh(.rates) { await model.refresh() }
         .task { await model.refresh(onlyIfStale: true) }
         .task { await model.followChanges() }
@@ -149,32 +150,6 @@ public struct SavingsView: View {
         .sheet(isPresented: $addingCoin) { AddHoldingSheet(model: model, coin: true) }
         .sheet(isPresented: $addingCard) { AddHoldingSheet(model: model, kind: "card") }
         .sheet(isPresented: $addingInvestment) { AddInvestmentSheet(model: model) }
-    }
-}
-
-/// A holding or an investment by its route, pushed in compact width or shown as the detail in regular width.
-public struct SavingsDestination: View {
-    let route: AnyHashable
-    let model: SavingsModel
-
-    public init(route: AnyHashable, model: SavingsModel) {
-        self.route = route
-        self.model = model
-    }
-
-    public var body: some View {
-        switch route.base {
-        case let id as String: HoldingView(model: model, id: id)
-        case let link as InvestmentLink: InvestmentView(model: model, id: link.id)
-        default: EmptyView()
-        }
-    }
-}
-
-extension View {
-    public func savingsDestinations(model: SavingsModel) -> some View {
-        navigationDestination(for: String.self) { SavingsDestination(route: $0, model: model) }
-            .navigationDestination(for: InvestmentLink.self) { SavingsDestination(route: $0, model: model) }
     }
 }
 

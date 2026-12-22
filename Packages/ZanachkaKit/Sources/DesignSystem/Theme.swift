@@ -38,49 +38,6 @@ public struct WalletList<Content: View>: View {
     }
 }
 
-extension EnvironmentValues {
-    /// What regular width shows beside the list, a route or a receipt; rows that open it look selected.
-    @Entry public var shownInDetail: Set<AnyHashable> = []
-}
-
-/// A row link that looks selected while its page is shown beside the list.
-public struct DetailLink<Label: View, Value: Hashable>: View {
-    private let value: Value
-    private let label: Label
-
-    public init(value: Value, @ViewBuilder label: () -> Label) {
-        self.value = value
-        self.label = label()
-    }
-
-    public var body: some View {
-        NavigationLink(value: value) { label }.selectedInDetail(value)
-    }
-}
-
-extension View {
-    /// A tinted row while `value` is shown beside the list, as a sidebar marks its selection.
-    public func selectedInDetail(_ value: some Hashable) -> some View {
-        modifier(SelectedInDetail(value: AnyHashable(value)))
-    }
-}
-
-struct SelectedInDetail: ViewModifier {
-    let value: AnyHashable
-    @Environment(\.shownInDetail) private var shown
-
-    func body(content: Content) -> some View {
-        // Only while selected: an unselected row keeps whatever background its list gave it.
-        if shown.contains(value) {
-            content
-                .listRowBackground(Color.paper.overlay(Color.accent.opacity(0.16)))
-                .accessibilityAddTraits(.isSelected)
-        } else {
-            content
-        }
-    }
-}
-
 /// `WalletList` for forms.
 public struct WalletForm<Content: View>: View {
     private let content: Content

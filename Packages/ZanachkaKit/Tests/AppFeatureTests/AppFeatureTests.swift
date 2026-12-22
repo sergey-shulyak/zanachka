@@ -1,5 +1,4 @@
 import Foundation
-import MonthFeature
 import OnboardingFeature
 import Store
 import SwiftUI
@@ -82,9 +81,3 @@ private struct FixedAuthenticator: LockAuthenticating {
     #expect(SyncChoice.selection(of: ["rawD"], defaults) == ["rawD"])
 }
 
-
-@Test func sidebarCategoryTabsKeepTheirPlaceInCompactWidth() {
-    #expect(AppTab.category("groceries").overviewPath([]) == [CategoriesRoute(), CategoryRoute(key: "groceries")])
-    #expect(AppTab.allCategories.overviewPath([CategoryRoute(key: "transport")]) == [CategoriesRoute(), CategoryRoute(key: "transport")])
-    #expect(AppTab.upcoming.overviewPath([]) == nil)
-}

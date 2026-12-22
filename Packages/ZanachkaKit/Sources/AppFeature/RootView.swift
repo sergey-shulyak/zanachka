@@ -47,16 +47,9 @@ public struct RootView: View {
     private var features = FeatureSettings()
     @State private var tab = AppTab.overview
     /// Each tab's pushed pages, so a link from a widget or notification can return to the tab's first page.
-    /// In regular width the first one is the detail column's page; typed so the size classes can share it.
-    @State private var paths: [AppTab: [AnyHashable]] = [:]
-    /// A tab's receipt in regular width: in the inspector, or Search's detail column.
-    @State private var receipts: [AppTab: MonthOverview.Row] = [:]
-    @Namespace private var detailZoom
-    /// The tab's width beside any inspector.
-    @State private var pageWidth = CGFloat.infinity
+    @State private var paths: [AppTab: NavigationPath] = [:]
     private let pending = PendingActions.shared
     @Environment(\.scenePhase) private var scenePhase
-    @Environment(\.horizontalSizeClass) private var sizeClass
     private let extraSettings: (@MainActor (Store) -> AnyView)?
 
     /// `extraSettings` adds Settings sections only one app target links, e.g. import in internal TestFlight builds.
@@ -253,7 +246,7 @@ public struct RootView: View {
         default: return
         }
         showsSettings = false
-        paths[target] = []
+        paths[target] = NavigationPath()
         tab = target
     }
 
@@ -313,192 +306,48 @@ public struct RootView: View {
 
     private var tabs: some View {
         TabView(selection: $tab) {
-            Tab(value: AppTab.overview) {
-                page(.overview) { MonthView(model: month, zoom: detailZoom) } detail: { MonthDestination(route: $0, model: month, namespace: detailZoom) }
-            } label: {
+            Tab(value: AppTab.overview) { stack(.overview) { MonthView(model: month) } } label: {
                 Label { Text("tab.overview", bundle: #bundle) } icon: { Image(systemName: "chart.pie") }
             }
             if features.shown.contains(.upcoming) {
-                Tab(value: AppTab.upcoming) {
-                    page(.upcoming) { UpcomingView(model: upcoming, sync: month) } detail: { route in
-                        if let route {
-                            UpcomingDestination(route: route, model: upcoming)
-                        } else {
-                            nothingChosen(Text("detail.choosePayment", bundle: #bundle), symbol: "calendar.badge.clock")
-                        }
-                    }
-                } label: {
+                Tab(value: AppTab.upcoming) { stack(.upcoming) { UpcomingView(model: upcoming, sync: month) } } label: {
                     Label { Text("tab.upcoming", bundle: #bundle) } icon: { Image(systemName: "calendar.badge.clock") }
                 }
             }
             if features.shown.contains(.savings) {
-                Tab(value: AppTab.savings) {
-                    page(.savings) { SavingsView(model: savings) } detail: { route in
-                        if let route {
-                            SavingsDestination(route: route, model: savings)
-                        } else {
-                            nothingChosen(Text("detail.chooseAccount", bundle: #bundle), symbol: "banknote")
-                        }
-                    }
-                } label: {
+                Tab(value: AppTab.savings) { stack(.savings) { SavingsView(model: savings) } } label: {
                     Label { Text("tab.savings", bundle: #bundle) } icon: { Image.piggyBank }
                 }
             }
-            Tab(value: AppTab.search, role: .search) {
-                page(.search) { SearchView(model: search, month: month) } detail: { _ in
-                    if let row = receipts[.search] {
-                        ReceiptPage(row: row, model: month) { receipts[.search] = nil }.id(row.id)
-                    } else {
-                        nothingChosen(Text("detail.choosePayment", bundle: #bundle), symbol: "doc.text")
-                    }
-                }
-            }
-            if sizeClass == .regular {
-                TabSection {
-                    ForEach(month.overview?.categories ?? []) { c in
-                        Tab(value: AppTab.category(c.key)) { page(.category(c.key)) { CategoriesTab(model: month, key: c.key) } } label: {
-                            Label { Text(CategoryStyle.name(c.key)) } icon: { Image(systemName: CategoryStyle.symbol(c.key)) }
-                        }
-                    }
-                    Tab(value: AppTab.allCategories) {
-                        page(.allCategories) { CategoriesTab(model: month) } detail: { route in
-                            if let route {
-                                MonthDestination(route: route, model: month, namespace: detailZoom)
-                            } else {
-                                nothingChosen(Text("detail.chooseCategory", bundle: #bundle), symbol: "square.grid.2x2")
-                            }
-                        }
-                    } label: {
-                        Label { Text("tab.categories.all", bundle: #bundle) } icon: { Image(systemName: "square.grid.2x2") }
-                    }
-                } header: {
-                    Text("tab.categories", bundle: #bundle)
-                }
-                .defaultVisibility(.hidden, for: .tabBar)
-            }
+            Tab(value: AppTab.search, role: .search) { stack(.search) { SearchView(model: search, month: month) } }
         }
-        .tabViewStyle(.sidebarAdaptable)
         .tint(Color.accent)
         .manualEntrySheet(model: month)
         #if os(iOS)
             .tabBarMinimizeBehavior(.onScrollDown)
-            .addEntryAccessory(isEnabled: sizeClass != .regular) { month.entering = true }
+            .tabViewBottomAccessory { AddExpenseAccessory { month.entering = true } }
         #endif
-        .onChange(of: sizeClass) { _, size in
-            if size == .compact { keepPlaceInCompact() }
-        }
-        // A month without the picked category drops its tab; its list is the nearest place.
-        .onChange(of: month.overview?.categories.map(\.key)) { _, keys in
-            if case .category(let key) = tab, let keys, !keys.contains(key) { tab = .allCategories }
-        }
         // Here rather than on one tab, so a pull on Upcoming or an entry saved from Search plays them too.
         .sensoryFeedback(.success, trigger: month.entriesSaved)
         .sensoryFeedback(.success, trigger: month.syncsSucceeded)
         .sensoryFeedback(.warning, trigger: month.syncFailed) { _, failed in failed }
     }
 
-    /// The tab bar has no category tabs: the same place is reached through Overview's pages.
-    private func keepPlaceInCompact() {
-        guard let path = tab.overviewPath(paths[tab] ?? []) else { return }
-        paths[.overview] = path
-        tab = .overview
-    }
-
-    private func page(_ tab: AppTab, @ViewBuilder list: () -> some View) -> some View {
-        page(tab, list: list, detail: Optional<(AnyHashable?) -> EmptyView>.none)
-    }
-
-    private func page(_ tab: AppTab, @ViewBuilder list: () -> some View, @ViewBuilder detail: @escaping (AnyHashable?) -> some View) -> some View {
-        page(tab, list: list, detail: Optional(detail))
-    }
-
-    /// Compact width is one stack, as on iPhone. Regular width keeps the list at about iPhone width
-    /// and shows what it opens beside it; the same `paths` entry serves both, so rotating keeps the place.
-    private func page<Detail: View>(_ tab: AppTab, list: () -> some View, detail: ((AnyHashable?) -> Detail)?) -> some View {
-        let regular = sizeClass == .regular
-        // Two columns need about 320 pt each; an open inspector on a small iPad leaves less, so the list stacks pages again.
-        let split = regular && detail != nil && pageWidth >= 641
-        return HStack(spacing: 0) {
-            NavigationStack(path: split ? listPath(tab) : path(tab)) {
-                list()
-                    .toolbar { if !split { actions(tab) } }
-                    // A typed path looks destinations up by its element type, so one entry serves every route.
-                    .navigationDestination(for: AnyHashable.self) { route in detail?(route) }
-            }
-            .frame(minWidth: split ? 320 : nil, maxWidth: split ? 400 : .infinity)
-            if split, let detail {
-                Divider().ignoresSafeArea()
-                NavigationStack(path: detailPath(tab)) {
-                    detail(paths[tab]?.first)
-                        .id(paths[tab]?.first)
-                        .toolbar { actions(tab) }
-                        .navigationDestination(for: AnyHashable.self) { detail($0) }
-                        #if os(iOS)
-                            .background { SystemBarMargins().accessibilityHidden(true) }
-                        #endif
-                }
-                .frame(maxWidth: .infinity)
-            }
-        }
-        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { pageWidth = $0 }
-        .environment(\.shownInDetail, regular ? shownInDetail(tab, split: split) : [])
-        .environment(\.showReceipt, regular ? ShowReceipt { receipts[tab] = $0 } : nil)
-        .inspector(isPresented: Binding(get: { regular && tab != .search && receipts[tab] != nil }, set: { if !$0 { receipts[tab] = nil } })) {
-            if let row = receipts[tab] {
-                ReceiptPage(row: row, model: month) { receipts[tab] = nil }.id(row.id)
-            }
-        }
-    }
-
-    /// What the page shows beside the list, so its row looks selected; Overview's detail starts on every payment.
-    private func shownInDetail(_ tab: AppTab, split: Bool) -> Set<AnyHashable> {
-        var shown: Set<AnyHashable> = []
-        if let row = receipts[tab] { shown.insert(ShownReceipt(id: row.id)) }
-        if split, let route = paths[tab]?.first ?? (tab == .overview ? MonthDestination.allPayments : nil) { shown.insert(route) }
-        return shown
-    }
-
-    private func path(_ tab: AppTab) -> Binding<[AnyHashable]> {
-        Binding(get: { paths[tab] ?? [] }, set: { paths[tab] = $0 })
-    }
-
-    /// Stays empty: what the list opens becomes the detail column's page instead of covering the list.
-    private func listPath(_ tab: AppTab) -> Binding<[AnyHashable]> {
-        Binding(get: { [] }, set: { if let route = $0.last { paths[tab] = [route] } })
-    }
-
-    private func detailPath(_ tab: AppTab) -> Binding<[AnyHashable]> {
-        Binding(
-            get: { Array((paths[tab] ?? []).dropFirst()) },
-            set: { pushed in paths[tab] = (paths[tab]?.first).map { [$0] + pushed } ?? pushed })
-    }
-
-    private func nothingChosen(_ title: Text, symbol: String) -> some View {
-        ContentUnavailableView { Label { title } icon: { Image(systemName: symbol) } }
-            .foregroundStyle(Color.textSecondary)
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background { Rectangle().fill(.leather).ignoresSafeArea() }
-    }
-
-    @ToolbarContentBuilder private func actions(_ tab: AppTab) -> some ToolbarContent {
-        // Regular width has no bottom accessory, so adding moves to the toolbar.
-        if sizeClass == .regular, tab.addsEntries {
-            ToolbarItem(placement: .primaryAction) {
-                Button { month.entering = true } label: {
-                    Label { Text("tab.add", bundle: #bundle) } icon: { Image(systemName: "plus") }
-                }
-            }
-        }
-        ToolbarItem(placement: .primaryAction) {
-            HStack(spacing: 0) {
-                // On every tab, so the capsule never jumps between them.
-                DisplayCurrencyMenu()
-                Divider().frame(height: 20)
-                Button { showsSettings = true } label: {
-                    Label { Text("settings.open", bundle: #bundle) } icon: { Image(systemName: "gearshape") }
-                        .labelStyle(.iconOnly)
-                        .frame(width: 44, height: 44)
-                        .contentShape(.rect)
+    private func stack(_ tab: AppTab, @ViewBuilder _ content: () -> some View) -> some View {
+        NavigationStack(path: Binding(get: { paths[tab] ?? NavigationPath() }, set: { paths[tab] = $0 })) {
+            content().toolbar {
+                ToolbarItem(placement: .primaryAction) {
+                    HStack(spacing: 0) {
+                        // On every tab, so the capsule never jumps between them.
+                        DisplayCurrencyMenu()
+                        Divider().frame(height: 20)
+                        Button { showsSettings = true } label: {
+                            Label { Text("settings.open", bundle: #bundle) } icon: { Image(systemName: "gearshape") }
+                                .labelStyle(.iconOnly)
+                                .frame(width: 44, height: 44)
+                                .contentShape(.rect)
+                        }
+                    }
                 }
             }
         }
@@ -769,32 +618,6 @@ extension View {
 }
 
 #if os(iOS)
-    /// UIKit gives a view controller's view its system minimum margins only along the window's edges,
-    /// so the detail column, which starts at the divider, put its bar's large title on the divider.
-    struct SystemBarMargins: UIViewControllerRepresentable {
-        func makeUIViewController(context: Context) -> Controller { Controller() }
-        func updateUIViewController(_ controller: Controller, context: Context) {}
-
-        final class Controller: UIViewController {
-            override func viewDidLayoutSubviews() {
-                super.viewDidLayoutSubviews()
-                guard let stack = navigationController, let root = view.window?.rootViewController else { return }
-                let leading = root.systemMinimumLayoutMargins.leading
-                if stack.view.directionalLayoutMargins.leading != leading { stack.view.directionalLayoutMargins.leading = leading }
-            }
-        }
-    }
-
-    extension View {
-        @ViewBuilder fileprivate func addEntryAccessory(isEnabled: Bool, action: @escaping () -> Void) -> some View {
-            if #available(iOS 26.1, *) {
-                tabViewBottomAccessory(isEnabled: isEnabled) { AddExpenseAccessory(action: action) }
-            } else {
-                tabViewBottomAccessory { AddExpenseAccessory(action: action) }
-            }
-        }
-    }
-
     /// Full label at rest, a bare plus once the tab bar minimizes while scrolling.
     struct AddExpenseAccessory: View {
         let action: () -> Void
@@ -821,24 +644,6 @@ extension View {
 
 enum AppTab: Hashable {
     case overview, upcoming, savings, search
-    case category(String)
-    case allCategories
-
-    /// A sidebar category tab's place as Overview's pushed pages; nil for tabs compact width also has.
-    func overviewPath(_ pushed: [AnyHashable]) -> [AnyHashable]? {
-        switch self {
-        case .allCategories: [CategoriesRoute()] + pushed
-        case .category(let key): [CategoriesRoute(), CategoryRoute(key: key)] + pushed
-        default: nil
-        }
-    }
-
-    var addsEntries: Bool {
-        switch self {
-        case .overview, .category: true
-        default: false
-        }
-    }
 }
 
 enum SyncGate {
