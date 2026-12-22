@@ -7,12 +7,12 @@
 
 # Zanachka
 
-**A private, local-first expense tracker for iPhone.**
+**A private, local-first expense tracker for iPhone and iPad.**
 
 Zanachka (Ukrainian for a stash put aside) shows where your money went this month and how much you have put aside, without sending your data anywhere.
 
 [![License: GPL-3.0](https://img.shields.io/badge/license-GPL--3.0-blue.svg)](LICENSE)
-![Platform: iOS 26+](https://img.shields.io/badge/platform-iOS%2026%2B-lightgrey.svg)
+![Platform: iOS and iPadOS 26+](https://img.shields.io/badge/platform-iOS%20%7C%20iPadOS%2026%2B-lightgrey.svg)
 ![Swift 6](https://img.shields.io/badge/Swift-6-orange.svg)
 ![Status: TestFlight beta](https://img.shields.io/badge/status-TestFlight%20beta-green.svg)
 
@@ -26,19 +26,26 @@ Zanachka (Ukrainian for a stash put aside) shows where your money went this mont
   <img src="docs/images/savings-3.png" width="260" alt="Savings: jars, cards and cash in one number">
 </p>
 
+<p align="center">
+  <img src="docs/images/ipad-overview.png" width="400" alt="iPad: sidebar, the month beside its payments, and a receipt">
+  &nbsp;
+  <img src="docs/images/ipad-upcoming.png" width="400" alt="iPad: Upcoming with a debt open beside the timeline">
+</p>
+
 ## Features
 
 - **monobank sync** with your personal read-only token, or skip the bank and track by hand
 - **One number for the month**: categories ranked by spending, and a rosette drawn from your month; pull the rosette to sync
 - **Add entry** from any tab, right above the tab bar; amount fields do sums, so `120+45` works
 - **Review cards** suggest a category; swipe to sort, and say "Always put X in Y" once and it is remembered
-- **Upcoming**: regular payments, installments, ФОП taxes and debts on one timeline, with reminders
+- **Upcoming**: regular payments, installments, ФОП taxes and debts on one timeline, with reminders; regular payments can be in ₴, $, €, zł or £
 - **Debts**: money you lent or borrowed, in any currency, created straight from a payment
 - **Savings**: synced and manual cards, jars, cash, crypto and investments in one number, at NBU rates
 - **Investments**: mark a payment as money put into one, and see every payment behind it
-- **Totals in ₴, $ or €**, switched from any tab; each payment keeps its own currency
+- **Totals in ₴, $, €, zł or £**, switched from any tab; each payment keeps its own currency
 - **Budgets** per category and for the month, and your own categories with 116 icons
 - **Only what you need**: switch Upcoming, debts, ФОП taxes, Savings and investments on or off; hiding one deletes nothing
+- **iPad**: a sidebar with every section and the month's categories, each list beside the page it opens, and receipts in a side panel
 - **Light and dark palettes**, each picked separately
 - **ФОП taxes** (sole proprietor), optional
 - **Widgets**, a Control Center button and a Live Activity while syncing
