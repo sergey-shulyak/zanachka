@@ -1,4 +1,3 @@
-import AppIntents
 import BankSync
 import DesignSystem
 import Domain
@@ -645,11 +644,6 @@ extension View {
 
 enum AppTab: Hashable {
     case overview, upcoming, savings, search
-}
-
-/// Lets the app target include the Control Center intent's metadata.
-public struct AppFeatureIntents: AppIntentsPackage {
-    public static var includedPackages: [any AppIntentsPackage.Type] { [HomeWidgetsIntents.self] }
 }
 
 enum SyncGate {

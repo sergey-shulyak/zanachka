@@ -1,4 +1,3 @@
-import AppIntents
 import HomeWidgets
 import SwiftUI
 import SyncActivity
@@ -11,8 +10,4 @@ struct ZanachkaWidgetsBundle: WidgetBundle {
         MonthWidget()
         AddExpenseControl()
     }
-}
-
-struct WidgetIntents: AppIntentsPackage {
-    static var includedPackages: [any AppIntentsPackage.Type] { [HomeWidgetsIntents.self] }
 }

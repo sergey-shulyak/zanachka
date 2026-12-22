@@ -23,5 +23,3 @@ public struct AddExpenseIntent: AppIntent {
         return .result()
     }
 }
-
-public struct HomeWidgetsIntents: AppIntentsPackage {}

@@ -1,5 +1,4 @@
 import AppFeature
-import AppIntents
 import SwiftUI
 #if INTERNAL_IMPORT
     import ImportFeature
@@ -18,8 +17,4 @@ struct ZanachkaApp: App {
             #endif
         }
     }
-}
-
-extension ZanachkaApp: AppIntentsPackage {
-    static var includedPackages: [any AppIntentsPackage.Type] { [AppFeatureIntents.self] }
 }
