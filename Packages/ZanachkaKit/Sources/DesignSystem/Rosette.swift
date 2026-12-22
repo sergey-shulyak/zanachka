@@ -674,7 +674,7 @@ public struct RosetteLegend: View {
                         .contentShape(.rect)
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel(Text("\(family.name), \(Money.uah(total.spentMinor).formatted(locale: locale)), \(total.shareText(locale: locale))"))
+                .accessibilityLabel(Text(verbatim: "\(family.name), \(Money.uah(total.spentMinor).formatted(locale: locale)), \(total.shareText(locale: locale))"))
                 .accessibilityAddTraits(isSelected ? .isSelected : [])
             } else {
                 chip.padding(.horizontal, 6)
