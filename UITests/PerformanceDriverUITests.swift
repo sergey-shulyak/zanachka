@@ -1,7 +1,7 @@
 import XCTest
 
 /// Drives `-fixtures` for Instruments runs; skipped unless `ZANACHKA_PERF` names a phase.
-/// Run with `TEST_RUNNER_ZANACHKA_PERF=launch|hitches|idle|scroll|navigate xcodebuild test-without-building ...` while xctrace attaches.
+/// Run with `TEST_RUNNER_ZANACHKA_PERF=launch|hitches|idle|scroll|overview|rosette|navigate xcodebuild test-without-building ...` while xctrace attaches.
 @MainActor
 final class PerformanceDriverUITests: XCTestCase {
     private let phase = ProcessInfo.processInfo.environment["ZANACHKA_PERF"] ?? ""
@@ -38,6 +38,8 @@ final class PerformanceDriverUITests: XCTestCase {
         switch phase {
         case "idle": idle()
         case "scroll": scroll()
+        case "overview": overview()
+        case "rosette": rosette()
         default: navigate(rounds: 4)
         }
         print("PERF reached:", reached.joined(separator: " | "))
@@ -50,6 +52,28 @@ final class PerformanceDriverUITests: XCTestCase {
         for tab in ["Overview", "Upcoming", "Savings", "Search", "Overview"] {
             app.tabBars.buttons[tab].tap()
             pause(8)
+        }
+    }
+
+    /// Overview itself (rosette, recap, review cards, categories, chart), flicked down and back up.
+    private func overview() {
+        let list = app.collectionViews.firstMatch
+        XCTAssertTrue(list.waitForExistence(timeout: 5))
+        for _ in 0..<4 {
+            for _ in 0..<4 { list.swipeUp(velocity: .fast) }
+            for _ in 0..<4 { list.swipeDown(velocity: .fast) }
+        }
+    }
+
+    /// Short drags at the top of Overview, so the rosette stays on screen the whole time.
+    private func rosette() {
+        let list = app.collectionViews.firstMatch
+        XCTAssertTrue(list.waitForExistence(timeout: 5))
+        let low = list.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.75))
+        let high = list.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.45))
+        for _ in 0..<12 {
+            low.press(forDuration: 0.05, thenDragTo: high, withVelocity: .fast, thenHoldForDuration: 0.3)
+            high.press(forDuration: 0.05, thenDragTo: low, withVelocity: .fast, thenHoldForDuration: 0.3)
         }
     }
 

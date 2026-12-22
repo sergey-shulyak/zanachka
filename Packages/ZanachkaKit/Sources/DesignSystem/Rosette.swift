@@ -375,7 +375,9 @@ struct RosetteDrawing: View {
         .animation(Motion.reveal.unless(reduceMotion), value: geometry)
         .animation(Motion.quick.unless(reduceMotion), value: selected)
         .animation(Motion.quick.unless(reduceMotion), value: highlight)
-        // No drawingGroup: flattened, every sync frame re-stroked all fins; unflattened, the turn stays a transform.
+        // Flattened while still: stroking every fin each frame made scrolling past the rosette hitch. Not while the
+        // sync spins, where every frame would re-stroke all fins; unflattened, the turn stays a transform.
+        .modifier(Flattened(spinStart == nil))
     }
 
     private func symbols(fit: CGAffineTransform, side: CGFloat, pose: SyncPose) -> some View {
@@ -762,4 +764,15 @@ struct RosetteDescriptor: AXChartDescriptorRepresentable {
     }
     .padding()
     .background(.leather)
+}
+
+/// One Metal-drawn layer instead of a layer per stroke.
+private struct Flattened: ViewModifier {
+    let isOn: Bool
+
+    init(_ isOn: Bool) { self.isOn = isOn }
+
+    func body(content: Content) -> some View {
+        if isOn { content.drawingGroup() } else { content }
+    }
 }

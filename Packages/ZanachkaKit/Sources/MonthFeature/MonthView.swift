@@ -444,8 +444,9 @@ struct MonthHeader: View {
         .animation(Motion.quick, value: isShown)
         .frame(width: side, height: side)
         // A neighbour shrinks to 60% and leans in, so part of it shows in the strip at the edge.
-        .visualEffect { content, proxy in
-            let v = Self.position(proxy.frame(in: .scrollView(axis: .horizontal)), visible: side)
+        // A scroll transition only reruns for sideways scrolling; a visual effect reran on every frame of the list's scroll.
+        .scrollTransition(Self.strip, axis: .horizontal) { [width] content, phase in
+            let v = Self.position(phase.value, width: width, side: side)
             return content
                 .scaleEffect(1 - 0.4 * abs(v))
                 .offset(x: -v * (Self.reveal + 0.2 * side))
@@ -467,13 +468,13 @@ struct MonthHeader: View {
             .frame(width: max(0, inset + Self.reveal - 4))
         return ZStack {
             name.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
-                .visualEffect { content, proxy in
-                    let v = Self.position(proxy.frame(in: .scrollView(axis: .horizontal)), visible: side)
+                .scrollTransition(Self.strip, axis: .horizontal) { [width] content, phase in
+                    let v = Self.position(phase.value, width: width, side: side)
                     return content.opacity(min(1, max(0, -2 * v - 1))).offset(x: -v * Self.reveal)
                 }
             name.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-                .visualEffect { content, proxy in
-                    let v = Self.position(proxy.frame(in: .scrollView(axis: .horizontal)), visible: side)
+                .scrollTransition(Self.strip, axis: .horizontal) { [width] content, phase in
+                    let v = Self.position(phase.value, width: width, side: side)
                     return content.opacity(min(1, max(0, 2 * v - 1))).offset(x: -v * Self.reveal)
                 }
         }
@@ -483,9 +484,13 @@ struct MonthHeader: View {
 
     /// A page's place in the pager: 0 in the middle, -1 one page to the left, 1 one to the right.
     /// `visible` is the strip between the content margins, where the scroll view's coordinate space starts.
-    nonisolated static func position(_ frame: CGRect, visible: CGFloat) -> CGFloat {
-        guard frame.width > 0 else { return 0 }
-        return min(1, max(-1, (frame.midX - visible / 2) / frame.width))
+    /// Linear and measured from the centre, so the phase is the page's distance from the middle.
+    static var strip: ScrollTransitionConfiguration { .interactive(timingCurve: .linear).threshold(.centered) }
+
+    /// Pages from the middle, -1...1: the phase reaches 1 once a page has slid fully out, (width + side) / 2 away.
+    nonisolated static func position(_ phase: Double, width: CGFloat, side: CGFloat) -> CGFloat {
+        guard side > 0 else { return 0 }
+        return min(1, max(-1, phase * (width + side) / (2 * side)))
     }
 
     private func step(_ delta: Int) {
